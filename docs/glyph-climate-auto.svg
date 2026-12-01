@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Silhouette: auto ring (left) + thermometer (right-center), HU launcher glyph -->
+  <g fill="#000">
+    <!-- Circular auto arrow -->
+    <path fill-rule="evenodd" d="
+      M 430 250
+      C 290 250, 180 370, 180 520
+      C 180 640, 255 740, 360 780
+      L 330 840
+      L 470 800
+      L 420 690
+      L 390 740
+      C 310 710, 260 620, 260 520
+      C 260 415, 340 330, 430 330
+      C 505 330, 570 380, 595 445
+      L 655 410
+      C 615 310, 530 250, 430 250
+      Z"/>
+    <!-- Thermometer stem -->
+    <rect x="620" y="250" width="90" height="340" rx="45"/>
+    <!-- Thermometer bulb -->
+    <circle cx="665" cy="660" r="105"/>
+    <!-- Mercury level mark (cutout via overlapping lighter — keep solid silhouette) -->
+    <rect x="648" y="320" width="34" height="280" rx="17" fill="#000"/>
+  </g>
+</svg>

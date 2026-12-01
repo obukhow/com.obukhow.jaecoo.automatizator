@@ -1,0 +1,967 @@
+package com.obukhow.jaecoo.automatizator.ui
+
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import com.obukhow.jaecoo.automatizator.AutomationController
+import com.obukhow.jaecoo.automatizator.R
+import com.obukhow.jaecoo.automatizator.RunStatus
+import com.obukhow.jaecoo.automatizator.Snapshot
+import com.obukhow.jaecoo.automatizator.model.ClimateStart
+import com.obukhow.jaecoo.automatizator.model.Compare
+import com.obukhow.jaecoo.automatizator.model.LaunchApps
+import com.obukhow.jaecoo.automatizator.model.SpeedRule
+import com.obukhow.jaecoo.automatizator.model.Rule
+import com.obukhow.jaecoo.automatizator.model.RuleCatalog
+import com.obukhow.jaecoo.automatizator.model.RuleId
+import com.obukhow.jaecoo.automatizator.model.Settings
+import com.obukhow.jaecoo.automatizator.ui.theme.AppPalette
+
+class AutomatizatorUi(
+    private val activity: AppCompatActivity,
+    private val onEdit: ((Settings) -> Settings) -> Unit,
+    private val onSelectDriver: (Int) -> Unit,
+    private val onSaveSeats: (Int) -> Unit,
+    private val onBluetooth: (Int) -> Unit,
+    private val onApplyNow: () -> Unit,
+    private val onConfirm: () -> Unit,
+    private val onDismiss: () -> Unit,
+) {
+    private val palette = AppPalette.DARK
+    private val rules = linkedMapOf<RuleId, RuleWidgets>()
+    private val drivers = mutableListOf<DriverWidgets>()
+    private var binding = false
+    private var tab = SettingsTab.GENERAL
+    private var snapshot: Snapshot? = null
+    private var appsRequested = false
+
+    private lateinit var outsideView: TextView
+    private lateinit var statusView: TextView
+    private lateinit var useTemp: Switch
+    private lateinit var remote: Switch
+    private lateinit var cooldownValue: TextView
+    private lateinit var cutoffValue: TextView
+    private lateinit var forceOne: Switch
+    private lateinit var btSelect: Switch
+    private lateinit var sensorsOn: Switch
+    private lateinit var sensorsSpeed: TextView
+    private lateinit var cameraOn: Switch
+    private lateinit var cameraSpeed: TextView
+    private lateinit var sensorsWithCamera: Switch
+    private lateinit var climatePower: Switch
+    private lateinit var climateAc: Switch
+    private lateinit var climateTempOn: Switch
+    private lateinit var climateTempValue: TextView
+    private lateinit var climateFanOn: Switch
+    private lateinit var climateFanValue: TextView
+    private lateinit var panorama: Switch
+    private lateinit var appsHost: LinearLayout
+    private val pages = linkedMapOf<SettingsTab, View>()
+    private val railRows = linkedMapOf<SettingsTab, RailRow>()
+    private lateinit var suggestionBar: LinearLayout
+    private lateinit var suggestionText: TextView
+
+    val root: LinearLayout
+
+    init {
+        val context = activity
+        root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(palette.background)
+            setPadding(Widgets.dp(context, 28), Widgets.dp(context, 20), Widgets.dp(context, 28), Widgets.dp(context, 16))
+        }
+        root.addView(header())
+
+        val limits = gateCard()
+        useTemp = limits.useTemp
+        remote = limits.remote
+        cooldownValue = limits.cooldown
+        cutoffValue = limits.cutoff
+        val driverChrome = driverChrome()
+        forceOne = driverChrome.forceOne
+        btSelect = driverChrome.btSelect
+        suggestionBar = driverChrome.suggestion
+        suggestionText = driverChrome.suggestionText
+        val general = columnPage()
+        general.addView(limits.root, Widgets.matchWidth(Widgets.dp(context, 12)))
+        general.addView(driverChrome.root, Widgets.matchWidth(Widgets.dp(context, 12)))
+        general.addView(driverCards(), Widgets.matchWidth())
+        pages[SettingsTab.GENERAL] = scroll(general)
+
+        val climate = climateStartPage()
+        pages[SettingsTab.CLIMATE] = scroll(climate)
+        pages[SettingsTab.SEATS] = scroll(ruleList(listOf(
+            RuleId.DRIVER_HEAT,
+            RuleId.PASSENGER_HEAT,
+            RuleId.REAR_LEFT_HEAT,
+            RuleId.REAR_RIGHT_HEAT,
+            RuleId.DRIVER_VENT,
+            RuleId.PASSENGER_VENT,
+        )))
+        pages[SettingsTab.WHEEL] = scroll(ruleList(listOf(RuleId.WHEEL)))
+        pages[SettingsTab.GLASS] = scroll(ruleList(listOf(
+            RuleId.WINDSHIELD,
+            RuleId.WINDSHIELD_BLOW,
+            RuleId.REAR_DEFROST,
+        )))
+        pages[SettingsTab.PANORAMA] = scroll(panoramaPage())
+        pages[SettingsTab.PARKING] = scroll(parkingPage())
+        pages[SettingsTab.APPS] = scroll(appsPage())
+
+        val content = columnPage()
+        pages.values.forEach { page ->
+            content.addView(page, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
+            ))
+        }
+        val split = Widgets.h(context, Gravity.TOP)
+        split.addView(rail(), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 3f).apply {
+            marginEnd = Widgets.dp(context, 16)
+        })
+        split.addView(content, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 7f))
+        root.addView(split, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
+        ).apply { topMargin = Widgets.dp(context, 16) })
+        show(SettingsTab.GENERAL)
+        loadApps()
+    }
+
+    fun bind(next: Snapshot) {
+        snapshot = next
+        binding = true
+        val context = activity
+        outsideView.text = next.outsideC?.let { context.getString(R.string.outside_temp, it) }
+            ?: context.getString(R.string.outside_unknown)
+        statusView.text = context.getString(statusText(next.status))
+        statusView.setTextColor(if (next.status == RunStatus.APPLIED) palette.success else palette.secondaryText)
+
+        useTemp.isChecked = next.settings.gates.useOutdoorTemp
+        remote.isChecked = next.settings.gates.allowRemoteStart
+        cooldownValue.text = minutes(next.settings.gates.cooldownMin)
+        cutoffValue.text = minutes(next.settings.gates.cutoffMin)
+        forceOne.isChecked = next.settings.forceDriverOne
+        btSelect.isChecked = next.settings.bluetoothSelect
+        sensorsOn.isChecked = next.settings.sensors.enabled
+        sensorsSpeed.text = kmh(next.settings.sensors.belowKmh)
+        cameraOn.isChecked = next.settings.camera.enabled
+        cameraSpeed.text = kmh(next.settings.camera.belowKmh)
+        sensorsWithCamera.isChecked = next.settings.sensorsWithCamera
+        val climate = next.settings.climateStart
+        climatePower.isChecked = climate.power
+        climateAc.isChecked = climate.ac
+        climateTempOn.isChecked = climate.temperatureOn
+        climateTempValue.text = "${climate.temperatureC}°"
+        climateFanOn.isChecked = climate.fanOn
+        climateFanValue.text = climate.fanLevel.toString()
+        panorama.isChecked = next.settings.openPanorama
+
+        val profile = AutomationController.profile(next.settings, next.session.activeDriver)
+        profile.rules.forEach { rule -> rules[rule.id]?.bind(rule) }
+
+        next.settings.drivers.forEachIndexed { index, driver ->
+            val row = drivers.getOrNull(index) ?: return@forEachIndexed
+            row.bind(driver.name, driver.bluetoothName, driver.slot == next.session.activeDriver)
+        }
+
+        val pending = next.settings.drivers.firstOrNull { it.slot == next.session.pendingDriver }
+        if (pending == null) {
+            suggestionBar.visibility = View.GONE
+        } else {
+            suggestionBar.visibility = View.VISIBLE
+            suggestionText.text = context.getString(R.string.suggestion, pending.name)
+        }
+        binding = false
+    }
+
+    private fun header(): LinearLayout {
+        val context = activity
+        val row = Widgets.h(context)
+        val titles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(TextView(context).apply {
+            text = context.getString(R.string.screen_title)
+            textSize = 28f
+            setTextColor(palette.primaryText)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        })
+        outsideView = TextView(context).apply {
+            text = context.getString(R.string.outside_unknown)
+            textSize = 14f
+            setTextColor(palette.secondaryText)
+            setPadding(0, Widgets.dp(context, 4), 0, 0)
+        }
+        statusView = TextView(context).apply {
+            textSize = 14f
+            setTextColor(palette.secondaryText)
+            setPadding(0, Widgets.dp(context, 2), 0, 0)
+        }
+        titles.addView(outsideView)
+        titles.addView(statusView)
+        row.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val apply = Button(context).apply {
+            text = context.getString(R.string.apply_now)
+            Widgets.stylePillButton(this, ButtonKind.PRIMARY, palette)
+            setOnClickListener { onApplyNow() }
+        }
+        row.addView(apply)
+        return row
+    }
+
+    private fun gateCard(): GateWidgets {
+        val context = activity
+        val wrap = columnPage()
+        val card = Widgets.card(context, palette)
+        card.addView(Widgets.sectionTitle(context, context.getString(R.string.section_limits), palette))
+        val use = switchRow(context.getString(R.string.use_temp)) { checked ->
+            if (binding) return@switchRow
+            onEdit { it.copy(gates = it.gates.copy(useOutdoorTemp = checked)) }
+        }
+        val remoteSwitch = switchRow(context.getString(R.string.remote_start)) { checked ->
+            if (binding) return@switchRow
+            onEdit { it.copy(gates = it.gates.copy(allowRemoteStart = checked)) }
+        }
+        card.addView(use.first)
+        card.addView(hint(context.getString(R.string.use_temp_hint)))
+        card.addView(remoteSwitch.first)
+        wrap.addView(card, Widgets.matchWidth(Widgets.dp(context, 12)))
+
+        val repeat = Widgets.card(context, palette)
+        repeat.addView(Widgets.sectionTitle(context, context.getString(R.string.section_repeat), palette))
+        val cooldown = stepper(context.getString(R.string.cooldown), 0, { snapshot?.settings?.gates?.cooldownMin ?: 0 }) { value ->
+            onEdit { it.copy(gates = it.gates.copy(cooldownMin = value)) }
+        }
+        val cutoff = stepper(context.getString(R.string.cutoff), 0, { snapshot?.settings?.gates?.cutoffMin ?: 0 }) { value ->
+            onEdit { it.copy(gates = it.gates.copy(cutoffMin = value)) }
+        }
+        repeat.addView(cooldown.root, Widgets.matchWidth(Widgets.dp(context, 4)))
+        repeat.addView(hint(context.getString(R.string.cooldown_hint)))
+        repeat.addView(cutoff.root, Widgets.matchWidth(Widgets.dp(context, 4)))
+        repeat.addView(hint(context.getString(R.string.cutoff_hint)))
+        wrap.addView(repeat)
+        return GateWidgets(wrap, use.second, remoteSwitch.second, cooldown.value, cutoff.value)
+    }
+
+    private fun parkingPage(): LinearLayout {
+        val column = columnPage()
+        val sensors = speedCard(R.string.parking_sensors) { settings, rule -> settings.copy(sensors = rule) }
+        sensorsOn = sensors.toggle
+        sensorsSpeed = sensors.value
+        val camera = speedCard(R.string.parking_camera) { settings, rule -> settings.copy(camera = rule) }
+        cameraOn = camera.toggle
+        cameraSpeed = camera.value
+        column.addView(sensors.root, Widgets.matchWidth(Widgets.dp(activity, 12)))
+        column.addView(camera.root, Widgets.matchWidth(Widgets.dp(activity, 12)))
+        val companion = Widgets.card(activity, palette)
+        val row = switchRow(activity.getString(R.string.sensors_with_camera)) { checked ->
+            if (binding) return@switchRow
+            onEdit { it.copy(sensorsWithCamera = checked) }
+        }
+        sensorsWithCamera = row.second
+        companion.addView(row.first)
+        companion.addView(hint(activity.getString(R.string.sensors_with_camera_hint)))
+        column.addView(companion)
+        return column
+    }
+
+    private fun speedCard(title: Int, edit: (Settings, SpeedRule) -> Settings): SpeedWidgets {
+        val context = activity
+        val card = Widgets.card(context, palette)
+        val titleRow = Widgets.h(context)
+        titleRow.addView(TextView(context).apply {
+            text = context.getString(title)
+            textSize = 17f
+            setTextColor(palette.primaryText)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val toggle = Switch(context).apply {
+            Widgets.applyLargeSwitch(this, palette)
+            setOnCheckedChangeListener { _, checked ->
+                if (binding) return@setOnCheckedChangeListener
+                onEdit { edit(it, currentSpeed(it, title).copy(enabled = checked)) }
+            }
+        }
+        titleRow.addView(toggle)
+        card.addView(titleRow)
+        val step = stepper(
+            context.getString(R.string.if_below),
+            if (title == R.string.parking_sensors) 10 else 15,
+            { currentSpeed(snapshot?.settings, title).belowKmh },
+            format = { kmh(it) },
+            range = SpeedRule.MIN_KMH..SpeedRule.MAX_KMH,
+            step = SpeedRule.STEP_KMH,
+        ) { value ->
+            onEdit { edit(it, currentSpeed(it, title).copy(belowKmh = value)) }
+        }
+        card.addView(step.root, Widgets.matchWidth(Widgets.dp(context, 8)))
+        card.addView(hint(context.getString(R.string.speed_hint)))
+        return SpeedWidgets(card, toggle, step.value)
+    }
+
+    private fun currentSpeed(settings: Settings?, title: Int): SpeedRule {
+        val fallback = if (title == R.string.parking_sensors) SpeedRule(belowKmh = 10) else SpeedRule(belowKmh = 15)
+        settings ?: return fallback
+        return if (title == R.string.parking_sensors) settings.sensors else settings.camera
+    }
+
+    private fun hint(text: String): TextView =
+        TextView(activity).apply {
+            this.text = text
+            textSize = 13f
+            setTextColor(palette.secondaryText)
+            setPadding(0, Widgets.dp(context, 4), 0, Widgets.dp(context, 4))
+        }
+
+    private fun ruleList(ids: List<RuleId>): LinearLayout {
+        val column = columnPage()
+        ids.forEach { id ->
+            val widgets = ruleCard(id)
+            rules[id] = widgets
+            column.addView(widgets.root, Widgets.matchWidth(Widgets.dp(activity, 10)))
+        }
+        return column
+    }
+
+    private fun rail(): ScrollView {
+        val context = activity
+        val column = columnPage().apply {
+            background = Widgets.rounded(palette.surface, palette.outline, 16f, resources.displayMetrics.density)
+            setPadding(Widgets.dp(context, 12), Widgets.dp(context, 12), Widgets.dp(context, 12), Widgets.dp(context, 12))
+        }
+        SettingsTab.entries.forEachIndexed { index, item ->
+            val row = railDestination(item)
+            railRows[item] = row
+            column.addView(row.root, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                Widgets.dp(context, 52),
+            ).apply {
+                if (index != SettingsTab.entries.lastIndex) bottomMargin = Widgets.dp(context, 8)
+            })
+        }
+        return ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(column, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+        }
+    }
+
+    private fun railDestination(item: SettingsTab): RailRow {
+        val context = activity
+        val bar = View(context)
+        val icon = ImageView(context).apply {
+            setImageResource(item.icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        val title = TextView(context).apply {
+            text = context.getString(item.title)
+            textSize = 16f
+            maxLines = 2
+            gravity = Gravity.CENTER_VERTICAL
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        val row = Widgets.h(context, Gravity.CENTER_VERTICAL).apply {
+            setPadding(Widgets.dp(context, 8), 0, Widgets.dp(context, 12), 0)
+            setOnClickListener { show(item) }
+            addView(bar, LinearLayout.LayoutParams(Widgets.dp(context, 4), Widgets.dp(context, 34)).apply {
+                marginEnd = Widgets.dp(context, 10)
+            })
+            addView(icon, LinearLayout.LayoutParams(Widgets.dp(context, 26), Widgets.dp(context, 26)).apply {
+                marginEnd = Widgets.dp(context, 12)
+            })
+            addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        }
+        return RailRow(row, bar, icon, title, item != SettingsTab.SEATS)
+    }
+
+    private fun climateStartPage(): LinearLayout {
+        val context = activity
+        val column = columnPage()
+        val card = Widgets.card(context, palette)
+        card.addView(Widgets.sectionTitle(context, context.getString(R.string.tab_climate), palette))
+        card.addView(hint(context.getString(R.string.climate_start_hint)))
+        val power = switchRow(context.getString(R.string.climate_power)) { checked ->
+            if (binding) return@switchRow
+            onEdit { it.copy(climateStart = it.climateStart.copy(power = checked)) }
+        }
+        val ac = switchRow(context.getString(R.string.climate_ac)) { checked ->
+            if (binding) return@switchRow
+            onEdit { it.copy(climateStart = it.climateStart.copy(ac = checked)) }
+        }
+        climatePower = power.second
+        climateAc = ac.second
+        card.addView(power.first)
+        card.addView(ac.first)
+        column.addView(card, Widgets.matchWidth(Widgets.dp(context, 12)))
+
+        val temp = climateValueCard(
+            R.string.climate_temp,
+            R.string.climate_temp_hint,
+            22,
+            15..31,
+            { snapshot?.settings?.climateStart?.temperatureC ?: 22 },
+            { "$it°" },
+            { climate, checked -> climate.copy(temperatureOn = checked) },
+            { climate, next -> climate.copy(temperatureC = next) },
+        )
+        climateTempOn = temp.toggle
+        climateTempValue = temp.value
+        column.addView(temp.root, Widgets.matchWidth(Widgets.dp(context, 12)))
+
+        val fan = climateValueCard(
+            R.string.climate_fan,
+            R.string.climate_fan_hint,
+            3,
+            1..7,
+            { snapshot?.settings?.climateStart?.fanLevel ?: 3 },
+            { it.toString() },
+            { climate, checked -> climate.copy(fanOn = checked) },
+            { climate, next -> climate.copy(fanLevel = next) },
+        )
+        climateFanOn = fan.toggle
+        climateFanValue = fan.value
+        column.addView(fan.root, Widgets.matchWidth(Widgets.dp(context, 12)))
+        val recirc = ruleCard(RuleId.RECIRC)
+        rules[RuleId.RECIRC] = recirc
+        column.addView(recirc.root)
+        return column
+    }
+
+    private fun climateValueCard(
+        title: Int,
+        explanation: Int,
+        initial: Int,
+        range: IntRange,
+        read: () -> Int,
+        format: (Int) -> String,
+        toggle: (ClimateStart, Boolean) -> ClimateStart,
+        value: (ClimateStart, Int) -> ClimateStart,
+    ): SpeedWidgets {
+        val context = activity
+        val card = Widgets.card(context, palette)
+        val row = switchRow(context.getString(title)) { checked ->
+            if (binding) return@switchRow
+            onEdit { it.copy(climateStart = toggle(it.climateStart, checked)) }
+        }
+        card.addView(row.first)
+        val step = stepper(context.getString(R.string.climate_set), initial, read, format, range) { next ->
+            onEdit { it.copy(climateStart = value(it.climateStart, next)) }
+        }
+        card.addView(step.root, Widgets.matchWidth(Widgets.dp(context, 8)))
+        card.addView(hint(context.getString(explanation)))
+        return SpeedWidgets(card, row.second, step.value)
+    }
+
+    private fun panoramaPage(): LinearLayout {
+        val context = activity
+        val card = Widgets.card(context, palette)
+        card.addView(Widgets.sectionTitle(context, context.getString(R.string.tab_panorama), palette))
+        val toggle = switchRow(context.getString(R.string.panorama_open)) { checked ->
+            if (binding) return@switchRow
+            onEdit { it.copy(openPanorama = checked) }
+        }
+        panorama = toggle.second
+        card.addView(toggle.first)
+        card.addView(hint(context.getString(R.string.panorama_hint)))
+        return card
+    }
+
+    private fun appsPage(): LinearLayout {
+        val context = activity
+        val column = columnPage()
+        val card = Widgets.card(context, palette)
+        card.addView(Widgets.sectionTitle(context, context.getString(R.string.tab_apps), palette))
+        card.addView(hint(context.getString(R.string.apps_hint)))
+        appsHost = columnPage()
+        appsHost.addView(TextView(context).apply {
+            text = context.getString(R.string.apps_loading)
+            textSize = 15f
+            setTextColor(palette.secondaryText)
+        })
+        card.addView(appsHost)
+        column.addView(card)
+        return column
+    }
+
+    private fun loadApps() {
+        if (appsRequested) return
+        appsRequested = true
+        val context = activity
+        Thread {
+            val manager = context.packageManager
+            val installed = manager.getInstalledApplications(0).mapNotNull { info ->
+                if (info.packageName == context.packageName) return@mapNotNull null
+                if (manager.getLaunchIntentForPackage(info.packageName) == null) return@mapNotNull null
+                info.packageName to info.loadLabel(manager).toString()
+            }
+            val jeplay = installed.firstOrNull { it.first == LaunchApps.JEPLAY }
+                ?: (LaunchApps.JEPLAY to "JePlay")
+            val choices = listOf(jeplay) + installed
+                .filter { it.first != LaunchApps.JEPLAY }
+                .sortedBy { it.second.lowercase() }
+            context.runOnUiThread {
+                if (context.isDestroyed) return@runOnUiThread
+                renderApps(choices)
+            }
+        }.start()
+    }
+
+    private fun renderApps(choices: List<Pair<String, String>>) {
+        val context = activity
+        appsHost.removeAllViews()
+        if (choices.isEmpty()) {
+            appsHost.addView(TextView(context).apply {
+                text = context.getString(R.string.apps_empty)
+                textSize = 15f
+                setTextColor(palette.secondaryText)
+            })
+            return
+        }
+        val selected = snapshot?.settings?.launchPackages?.toSet().orEmpty()
+        binding = true
+        choices.forEach { (packageName, label) ->
+            val row = switchRow(label) { checked ->
+                if (binding) return@switchRow
+                onEdit { settings ->
+                    val next = if (checked) settings.launchPackages + packageName else settings.launchPackages - packageName
+                    settings.copy(launchPackages = next.distinct())
+                }
+            }
+            row.second.isChecked = packageName in selected
+            appsHost.addView(row.first)
+        }
+        binding = false
+    }
+
+    private fun ruleCard(id: RuleId): RuleWidgets {
+        val context = activity
+        val spec = RuleCatalog.def(id)
+        val card = Widgets.card(context, palette)
+        val titleRow = Widgets.h(context)
+        val title = TextView(context).apply {
+            text = context.getString(titleOf(id))
+            textSize = 17f
+            setTextColor(palette.primaryText)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        val toggle = Switch(context).apply { Widgets.applyLargeSwitch(this, palette) }
+        titleRow.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        titleRow.addView(toggle)
+        card.addView(titleRow)
+        noteOf(id)?.let { card.addView(hint(context.getString(it))) }
+        val hint = context.getString(if (spec.compare == Compare.BELOW) R.string.if_below else R.string.if_above)
+        val step = stepper(hint, spec.defaultThreshold, {
+            snapshot?.let { AutomationController.profile(it.settings, it.session.activeDriver).rules.first { rule -> rule.id == id }.thresholdC } ?: spec.defaultThreshold
+        }) { value ->
+            val slot = snapshot?.session?.activeDriver ?: 1
+            onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(thresholdC = value) } }
+        }
+        card.addView(step.root, Widgets.matchWidth(Widgets.dp(context, 8)))
+        val off = stepper(
+            context.getString(R.string.run_for),
+            3,
+            {
+                snapshot?.let {
+                    AutomationController.profile(it.settings, it.session.activeDriver)
+                        .rules.first { rule -> rule.id == id }.offAfterMin
+                } ?: 3
+            },
+            { value -> if (value == 0) context.getString(R.string.run_off) else context.getString(R.string.minutes, value) },
+            0..60,
+            1,
+        ) { value ->
+            val slot = snapshot?.session?.activeDriver ?: 1
+            onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(offAfterMin = value) } }
+        }
+        card.addView(off.root, Widgets.matchWidth(Widgets.dp(context, 4)))
+        card.addView(this.hint(context.getString(R.string.run_for_hint)))
+        val levels = mutableListOf<Button>()
+        if (!spec.binary) {
+            val levelRow = Widgets.h(context)
+            levelRow.addView(TextView(context).apply {
+                text = context.getString(R.string.level)
+                textSize = 14f
+                setTextColor(palette.secondaryText)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            (1..3).forEach { level ->
+                val button = Button(context).apply {
+                    text = level.toString()
+                    Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+                    setOnClickListener {
+                        if (binding) return@setOnClickListener
+                        val slot = snapshot?.session?.activeDriver ?: 1
+                        onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(level = level) } }
+                    }
+                }
+                levels += button
+                levelRow.addView(button, LinearLayout.LayoutParams(Widgets.dp(context, 56), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = Widgets.dp(context, 8)
+                })
+            }
+            card.addView(levelRow)
+        }
+        toggle.setOnCheckedChangeListener { _, checked ->
+            if (binding) return@setOnCheckedChangeListener
+            val slot = snapshot?.session?.activeDriver ?: 1
+            onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(enabled = checked) } }
+        }
+        return RuleWidgets(card, toggle, step.value, off.value, levels)
+    }
+
+    private fun driverChrome(): DriverChrome {
+        val context = activity
+        val wrap = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val card = Widgets.card(context, palette)
+        card.addView(Widgets.sectionTitle(context, context.getString(R.string.section_drivers), palette))
+        val force = switchRow(context.getString(R.string.force_driver_one)) { checked ->
+            if (binding) return@switchRow
+            onEdit { it.copy(forceDriverOne = checked) }
+        }
+        val bt = switchRow(context.getString(R.string.bt_select)) { checked ->
+            if (binding) return@switchRow
+            onEdit { it.copy(bluetoothSelect = checked) }
+        }
+        card.addView(force.first)
+        card.addView(bt.first)
+        wrap.addView(card)
+        val bar = Widgets.card(context, palette).apply { visibility = View.GONE }
+        val text = TextView(context).apply {
+            textSize = 16f
+            setTextColor(palette.primaryText)
+        }
+        bar.addView(text)
+        val actions = Widgets.h(context)
+        val apply = Button(context).apply {
+            this.text = context.getString(R.string.suggestion_apply)
+            Widgets.stylePillButton(this, ButtonKind.PRIMARY, palette)
+            setOnClickListener { onConfirm() }
+        }
+        val dismiss = Button(context).apply {
+            this.text = context.getString(R.string.suggestion_dismiss)
+            Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+            setOnClickListener { onDismiss() }
+        }
+        actions.addView(apply, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = Widgets.dp(context, 8)
+            topMargin = Widgets.dp(context, 12)
+        })
+        actions.addView(dismiss, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            topMargin = Widgets.dp(context, 12)
+        })
+        bar.addView(actions)
+        wrap.addView(bar, Widgets.matchWidth(0).apply { topMargin = Widgets.dp(context, 12) })
+        return DriverChrome(wrap, force.second, bt.second, bar, text)
+    }
+
+    private fun driverCards(): LinearLayout {
+        val context = activity
+        val row = Widgets.h(context, Gravity.TOP)
+        (1..3).forEach { slot ->
+            val card = Widgets.card(context, palette)
+            val name = EditText(context).apply {
+                setText(context.getString(R.string.screen_title))
+                textSize = 18f
+                setTextColor(palette.primaryText)
+                setHintTextColor(palette.secondaryText)
+                background = null
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+                setPadding(0, 0, 0, Widgets.dp(context, 6))
+                setOnFocusChangeListener { _, hasFocus ->
+                    if (hasFocus || binding) return@setOnFocusChangeListener
+                    val value = text?.toString()?.trim().orEmpty().ifEmpty { "Водитель $slot" }
+                    onEdit { settings ->
+                        settings.copy(drivers = settings.drivers.map { driver ->
+                            if (driver.slot == slot) driver.copy(name = value) else driver
+                        })
+                    }
+                }
+            }
+            val active = TextView(context).apply {
+                textSize = 13f
+                setTextColor(palette.accent)
+                visibility = View.GONE
+            }
+            val device = Button(context).apply {
+                Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+                setOnClickListener { onBluetooth(slot) }
+            }
+            val apply = Button(context).apply {
+                text = context.getString(R.string.driver_apply)
+                Widgets.stylePillButton(this, ButtonKind.PRIMARY, palette)
+                setOnClickListener { onSelectDriver(slot) }
+            }
+            val save = Button(context).apply {
+                text = context.getString(R.string.driver_save)
+                Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+                setOnClickListener { onSaveSeats(slot) }
+            }
+            card.addView(name)
+            card.addView(active)
+            card.addView(device, Widgets.matchWidth(Widgets.dp(context, 8)).apply { topMargin = Widgets.dp(context, 8) })
+            card.addView(apply, Widgets.matchWidth(Widgets.dp(context, 8)))
+            card.addView(save)
+            drivers += DriverWidgets(name, active, device)
+            row.addView(card, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (slot != 3) marginEnd = Widgets.dp(context, 12)
+            })
+        }
+        return row
+    }
+
+    private fun switchRow(label: String, onChange: (Boolean) -> Unit): Pair<LinearLayout, Switch> {
+        val context = activity
+        val row = Widgets.h(context).apply {
+            setPadding(0, Widgets.dp(context, 8), 0, Widgets.dp(context, 8))
+        }
+        row.addView(TextView(context).apply {
+            text = label
+            textSize = 16f
+            setTextColor(palette.primaryText)
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val toggle = Switch(context).apply {
+            Widgets.applyLargeSwitch(this, palette)
+            setOnCheckedChangeListener { _, checked -> onChange(checked) }
+        }
+        row.addView(toggle)
+        return row to toggle
+    }
+
+    private fun stepper(
+        label: String,
+        initial: Int,
+        read: () -> Int,
+        format: ((Int) -> String)? = null,
+        range: IntRange? = null,
+        step: Int? = null,
+        onValue: (Int) -> Unit,
+    ): StepperWidgets {
+        val context = activity
+        val show = format ?: { degreesOrMinutes(label, it) }
+        val row = Widgets.h(context)
+        val title = TextView(context).apply {
+            text = label
+            textSize = 15f
+            setTextColor(palette.secondaryText)
+        }
+        val value = TextView(context).apply {
+            text = show(initial)
+            textSize = 16f
+            setTextColor(palette.primaryText)
+            gravity = Gravity.CENTER
+            minWidth = Widgets.dp(context, 72)
+        }
+        val move = { direction: Int ->
+            if (!binding) {
+                val next = if (range != null) {
+                    (read() + direction * (step ?: 1)).coerceIn(range)
+                } else {
+                    nudge(label, read(), direction)
+                }
+                onValue(next)
+            }
+        }
+        val minus = smallButton("–") { move(-1) }
+        val plus = smallButton("+") { move(1) }
+        row.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(minus)
+        row.addView(value)
+        row.addView(plus)
+        return StepperWidgets(row, value, label)
+    }
+
+    private fun smallButton(label: String, click: () -> Unit): Button =
+        Button(activity).apply {
+            text = label
+            Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+            minimumWidth = Widgets.dp(context, 48)
+            setOnClickListener { click() }
+        }
+
+    private fun show(next: SettingsTab) {
+        tab = next
+        pages.forEach { (item, view) ->
+            view.visibility = if (item == next) View.VISIBLE else View.GONE
+        }
+        railRows.forEach { (item, row) -> row.paint(item == next, palette) }
+    }
+
+    private fun scroll(child: View): ScrollView =
+        ScrollView(activity).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            addView(child)
+        }
+
+    private fun columnPage(): LinearLayout =
+        LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun minutes(value: Int): String =
+        if (value == 0) activity.getString(R.string.minutes_off) else activity.getString(R.string.minutes, value)
+
+    private fun kmh(value: Int): String = activity.getString(R.string.kmh, SpeedRule.speed(value))
+
+    private fun degreesOrMinutes(label: String, value: Int): String = when {
+        isLimit(label) -> minutes(value)
+        label == activity.getString(R.string.climate_fan) -> value.toString()
+        else -> "$value°"
+    }
+
+    private fun stepOf(label: String): Int = if (isLimit(label)) 5 else 1
+
+    private fun isLimit(label: String): Boolean =
+        label == activity.getString(R.string.cooldown) || label == activity.getString(R.string.cutoff)
+
+    private fun nudge(label: String, current: Int, direction: Int): Int {
+        val next = current + direction * stepOf(label)
+        return when (label) {
+            activity.getString(R.string.cooldown), activity.getString(R.string.cutoff) -> next.coerceIn(0, 180)
+            activity.getString(R.string.climate_temp) -> next.coerceIn(15, 31)
+            activity.getString(R.string.climate_fan) -> next.coerceIn(1, 7)
+            else -> next.coerceIn(-40, 50)
+        }
+    }
+
+    private fun titleOf(id: RuleId): Int = when (id) {
+        RuleId.DRIVER_HEAT -> R.string.rule_driver_heat
+        RuleId.PASSENGER_HEAT -> R.string.rule_passenger_heat
+        RuleId.REAR_LEFT_HEAT -> R.string.rule_rear_left_heat
+        RuleId.REAR_RIGHT_HEAT -> R.string.rule_rear_right_heat
+        RuleId.DRIVER_VENT -> R.string.rule_driver_vent
+        RuleId.PASSENGER_VENT -> R.string.rule_passenger_vent
+        RuleId.WHEEL -> R.string.rule_wheel
+        RuleId.WINDSHIELD -> R.string.rule_windshield
+        RuleId.WINDSHIELD_BLOW -> R.string.rule_windshield_blow
+        RuleId.REAR_DEFROST -> R.string.rule_rear_defrost
+        RuleId.RECIRC -> R.string.climate_recirc
+    }
+
+    private fun noteOf(id: RuleId): Int? = when (id) {
+        RuleId.WINDSHIELD -> R.string.rule_windshield_hint
+        RuleId.WINDSHIELD_BLOW -> R.string.rule_windshield_blow_hint
+        RuleId.RECIRC -> R.string.rule_recirc_hint
+        else -> null
+    }
+
+    private fun statusText(status: RunStatus): Int = when (status) {
+        RunStatus.OFFLINE -> R.string.status_offline
+        RunStatus.WAIT_IGNITION -> R.string.status_wait
+        RunStatus.COOLDOWN -> R.string.status_cooldown
+        RunStatus.CUTOFF -> R.string.status_cutoff
+        RunStatus.NO_TEMP -> R.string.status_no_temp
+        RunStatus.APPLIED -> R.string.status_applied
+        RunStatus.IDLE -> R.string.status_idle
+    }
+
+    private class RuleWidgets(
+        val root: LinearLayout,
+        val toggle: Switch,
+        val threshold: TextView,
+        val offAfter: TextView,
+        val levels: List<Button>,
+    ) {
+        fun bind(rule: Rule) {
+            toggle.isChecked = rule.enabled
+            threshold.text = "${rule.thresholdC}°"
+            offAfter.text = if (rule.offAfterMin == 0) {
+                offAfter.context.getString(R.string.run_off)
+            } else {
+                offAfter.context.getString(R.string.minutes, rule.offAfterMin)
+            }
+            levels.forEachIndexed { index, button ->
+                val selected = rule.level == index + 1
+                Widgets.stylePillButton(
+                    button,
+                    if (selected) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
+                    AppPalette.DARK,
+                )
+            }
+        }
+    }
+
+    private class DriverWidgets(
+        val name: EditText,
+        val active: TextView,
+        val device: Button,
+    ) {
+        fun bind(driverName: String, bluetooth: String, selected: Boolean) {
+            if (!name.hasFocus() && name.text?.toString() != driverName) name.setText(driverName)
+            active.visibility = if (selected) View.VISIBLE else View.GONE
+            active.text = active.context.getString(R.string.driver_active)
+            val label = bluetooth.ifBlank { active.context.getString(R.string.bt_not_set) }
+            device.text = active.context.getString(R.string.bt_device) + ": " + label
+        }
+    }
+
+    private class SpeedWidgets(
+        val root: LinearLayout,
+        val toggle: Switch,
+        val value: TextView,
+    )
+
+    private class GateWidgets(
+        val root: LinearLayout,
+        val useTemp: Switch,
+        val remote: Switch,
+        val cooldown: TextView,
+        val cutoff: TextView,
+    )
+
+    private class DriverChrome(
+        val root: LinearLayout,
+        val forceOne: Switch,
+        val btSelect: Switch,
+        val suggestion: LinearLayout,
+        val suggestionText: TextView,
+    )
+
+    private class StepperWidgets(
+        val root: LinearLayout,
+        val value: TextView,
+        val label: String,
+    )
+
+    private class RailRow(
+        val root: LinearLayout,
+        val bar: View,
+        val icon: ImageView,
+        val title: TextView,
+        val tintIcon: Boolean,
+    ) {
+        fun paint(selected: Boolean, palette: AppPalette) {
+            val density = root.resources.displayMetrics.density
+            root.background = GradientDrawable().apply {
+                setColor(if (selected) palette.button else android.graphics.Color.TRANSPARENT)
+                cornerRadius = 12f * density
+                if (selected) setStroke((density).toInt().coerceAtLeast(1), palette.outline)
+            }
+            bar.background = GradientDrawable().apply {
+                setColor(if (selected) palette.accent else android.graphics.Color.TRANSPARENT)
+                cornerRadius = 2f * density
+            }
+            val tint = if (selected) palette.accent else palette.primaryText
+            icon.imageTintList = if (tintIcon) ColorStateList.valueOf(tint) else null
+            title.setTextColor(tint)
+        }
+    }
+}
+
+private enum class SettingsTab(val title: Int, val icon: Int) {
+    GENERAL(R.string.tab_general, R.drawable.ic_tab_general),
+    CLIMATE(R.string.tab_climate, R.drawable.ic_tab_climate),
+    SEATS(R.string.tab_seats, R.drawable.ic_tab_seat),
+    WHEEL(R.string.tab_wheel, R.drawable.ic_tab_wheel),
+    GLASS(R.string.tab_glass, R.drawable.ic_tab_glass),
+    PANORAMA(R.string.tab_panorama, R.drawable.ic_tab_panorama),
+    PARKING(R.string.tab_parking, R.drawable.ic_tab_parking),
+    APPS(R.string.tab_apps, R.drawable.ic_tab_apps),
+}

@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Автоматизатор — preview</title>
+  <style>
+    :root {
+      --bg: #0c111b;
+      --surface: #151e2c;
+      --button: #1f2b3d;
+      --outline: #2a384b;
+      --text: #f1f5fc;
+      --muted: #a8b6ca;
+      --accent: #a6c8ff;
+      --on-accent: #0c111b;
+      --success: #7fcd9a;
+      --track-off: #2a384b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #06080e;
+      color: var(--text);
+      font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .frame {
+      width: min(1180px, 100%);
+      aspect-ratio: 16 / 9;
+      background: var(--bg);
+      border: 1px solid #1a2333;
+      border-radius: 18px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 60px rgba(0,0,0,.45);
+    }
+    .screen {
+      flex: 1;
+      padding: 18px 26px 16px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .head {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+    }
+    .grow { flex: 1; min-width: 0; }
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .meta { margin-top: 4px; color: var(--muted); font-size: 14px; }
+    .meta.ok { color: var(--success); }
+    .split { display: flex; flex: 1; min-height: 0; gap: 16px; margin-top: 14px; }
+    .rail {
+      flex: 3 1 0;
+      width: auto;
+      background: var(--surface);
+      border: 1px solid var(--outline);
+      border-radius: 16px;
+      padding: 12px;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rail button {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      border-radius: 12px;
+      min-height: 52px;
+      padding: 0 12px 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+    }
+    .rail .mark { width: 4px; height: 34px; border-radius: 2px; background: transparent; flex: 0 0 auto; }
+    .rail svg { width: 26px; height: 26px; flex: 0 0 auto; }
+    .rail svg path { fill: currentColor; }
+    .rail svg path.rib { fill: #E6E6E6; }
+    .rail svg.stroke path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .rail button.on { background: var(--button); border-color: var(--outline); color: var(--accent); }
+    .rail button.on .mark { background: var(--accent); }
+    .content { flex: 7 1 0; width: auto; overflow: auto; min-height: 0; }
+    button, .switch { font-family: inherit; }
+    .tab, .pill, .step, .level {
+      appearance: none;
+      border: 1px solid var(--outline);
+      background: var(--button);
+      color: var(--text);
+      border-radius: 999px;
+      min-height: 44px;
+      padding: 0 16px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active, .pill.primary, .level.on {
+      background: var(--accent);
+      color: var(--on-accent);
+      border-color: var(--accent);
+    }
+    .page { flex: 1; overflow: auto; min-height: 0; padding-right: 4px; }
+    .hidden { display: none; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--outline);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+    }
+    .section {
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin: 2px 0 8px;
+    }
+    .row { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+    .title { font-size: 16px; font-weight: 600; }
+    .hint { color: var(--muted); font-size: 13px; margin: 6px 0 8px; line-height: 1.4; }
+    .cols { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 12px; }
+    .switch {
+      appearance: none;
+      width: 60px;
+      height: 34px;
+      padding: 0;
+      border-radius: 17px;
+      background: var(--accent);
+      position: relative;
+      flex-shrink: 0;
+      cursor: pointer;
+      border: none;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--on-accent);
+      top: 3px;
+      left: 29px;
+      transition: left .15s ease, background-color .15s ease;
+    }
+    .switch.off { background: var(--track-off); }
+    .switch.off::after { left: 3px; background: var(--muted); }
+    .value { min-width: 92px; text-align: center; font-weight: 600; }
+    .step { min-width: 44px; padding: 0; }
+    .levels, .choices { display: flex; gap: 8px; }
+    .choice { flex: 1; min-width: 0; padding: 0 10px; font-size: 13px; }
+    .choice.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    .level { min-width: 48px; padding: 0; }
+    .drivers { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    input[type="text"] {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 18px;
+      font-weight: 600;
+      padding: 0 0 6px;
+      outline: none;
+    }
+    .badge { color: var(--accent); font-size: 13px; font-weight: 600; min-height: 18px; }
+    .stack { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .banner { border-color: var(--accent); }
+    .banner .row { margin-top: 10px; }
+    .banner .pill { flex: 1; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="screen">
+      <div class="head">
+        <div class="grow">
+          <h1>Автоматизатор</h1>
+          <div class="meta" id="outside">За бортом −3°</div>
+          <div class="meta ok" id="status">Включено в этой поездке</div>
+        </div>
+        <button class="pill primary" id="apply">Применить сейчас</button>
+      </div>
+      <div class="split">
+        <nav class="rail">
+          <button class="on" data-tab="general" type="button"><span class="mark"></span><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M11.5 2C10.9477 2 10.5 2.44772 10.5 3V4.1404C9.40602 4.34792 8.3909 4.77818 7.50358 5.38224L6.69668 4.57535C6.30616 4.18483 5.67299 4.18483 5.28247 4.57535L4.57536 5.28246C4.18484 5.67298 4.18484 6.30615 4.57536 6.69667L5.38225 7.50356C4.77819 8.39088 4.34792 9.40602 4.1404 10.5H3C2.44772 10.5 2 10.9477 2 11.5V12.5C2 13.0523 2.44772 13.5 3 13.5H4.1404C4.34792 14.594 4.77819 15.6091 5.38225 16.4964L4.57538 17.3033C4.18485 17.6938 4.18485 18.327 4.57538 18.7175L5.28248 19.4246C5.67301 19.8152 6.30617 19.8152 6.6967 19.4246L7.50358 18.6178C8.3909 19.2218 9.40602 19.6521 10.5 19.8596V21C10.5 21.5523 10.9477 22 11.5 22H12.5C13.0523 22 13.5 21.5523 13.5 21V19.8596C14.594 19.6521 15.6091 19.2218 16.4964 18.6177L17.3033 19.4246C17.6938 19.8151 18.327 19.8151 18.7175 19.4246L19.4246 18.7175C19.8151 18.327 19.8151 17.6938 19.4246 17.3033L18.6178 16.4964C19.2218 15.6091 19.6521 14.594 19.8596 13.5H21C21.5523 13.5 22 13.0523 22 12.5V11.5C22 10.9477 21.5523 10.5 21 10.5H19.8596C19.6521 9.40602 19.2218 8.3909 18.6178 7.50358L19.4246 6.69671C19.8151 6.30619 19.8151 5.67302 19.4246 5.2825L18.7175 4.57539C18.327 4.18487 17.6938 4.18487 17.3033 4.57539L16.4964 5.38225C15.6091 4.77819 14.594 4.34792 13.5 4.1404V3C13.5 2.44772 13.0523 2 12.5 2H11.5ZM12 15.5C13.933 15.5 15.5 13.933 15.5 12C15.5 10.067 13.933 8.5 12 8.5C10.067 8.5 8.5 10.067 8.5 12C8.5 13.933 10.067 15.5 12 15.5Z"/></svg>Общие</button>
+          <button data-tab="climate" type="button"><span class="mark"></span><svg class="stroke" viewBox="0 0 24 24"><path d="M10 21v-1"/><path d="M10 4V3"/><path d="M10 9a3 3 0 0 0 0 6"/><path d="m14 20 1.25-2.5L18 18"/><path d="m14 4 1.25 2.5L18 6"/><path d="m17 21-3-6 1.5-3H22"/><path d="m17 3-3 6 1.5 3"/><path d="M2 12h1"/><path d="m20 10-1.5 2 1.5 2"/><path d="m3.64 18.36.7-.7"/><path d="m4.34 6.34-.7-.7"/></svg>Климат</button>
+          <button data-tab="seats" type="button"><span class="mark"></span><svg viewBox="0 0 24 24"><path d="M16 17C17 17 20 13.3278 20 9.32791C20 5.32797 20 2 18.3636 2C17.0143 2 17.1485 3.03502 17.2371 3.71852C17.2559 3.86394 17.2727 3.99344 17.2727 4.09369C17.2727 4.15288 17.2739 4.22635 17.2753 4.3124C17.2871 5.05708 17.314 6.74438 16.7273 8.28106C16.4616 8.9769 15.9622 9.53904 15.4627 10.1014C14.7315 10.9245 14 11.748 14 12.9919C14 15.0855 15 17 16 17Z"/><path d="M7 15.5C4.83333 15.5 4 16.5454 4 18C4 19.4545 4.83333 20 7 20H16.0988C16.5148 20 17 19.7273 17 19C17 18.2727 16 18 16 18C16 18 9.16667 15.5 7 15.5Z"/><path class="rib" d="M5.39443 4.44743C5.64142 3.95345 5.44119 3.35278 4.94721 3.10579C4.45324 2.8588 3.85256 3.05903 3.60557 3.55301L3.51464 3.74862C3.44897 3.89916 3.37478 4.08861 3.30132 4.30899C3.11385 4.8714 3 5.44063 3 6.00022C3 6.34455 3.04773 6.65731 3.17637 7.12375L3.27447 7.45952L3.39872 7.85301L3.61907 8.52093L3.78514 9.03949L3.89989 9.43373L3.95068 9.63892L3.98288 9.80601C3.99461 9.88117 4 9.94462 4 10.0002C4 10.3156 3.92635 10.6839 3.80132 11.059C3.75493 11.1981 3.70914 11.3174 3.67069 11.4089L3.60557 11.553C3.35858 12.047 3.55881 12.6477 4.05279 12.8946C4.54676 13.1416 5.14744 12.9414 5.39443 12.4474L5.48536 12.2518C5.55103 12.1013 5.62522 11.9118 5.69868 11.6914C5.88615 11.129 6 10.5598 6 10.0002C6 9.65589 5.95227 9.34313 5.82363 8.87669L5.72553 8.54092L5.60128 8.14742L5.38093 7.47951L5.21486 6.96094L5.10011 6.56671L5.04932 6.36152L5.01712 6.19443C5.00539 6.11927 5 6.05582 5 6.00022C5 5.6848 5.07365 5.31654 5.19868 4.94145C5.24507 4.80229 5.29086 4.68308 5.32931 4.5915L5.39443 4.44743Z"/><path class="rib" d="M8.44721 3.10579C8.94119 3.35278 9.14142 3.95345 8.89443 4.44743L8.82931 4.5915C8.79086 4.68308 8.74507 4.80229 8.69868 4.94145C8.57365 5.31654 8.5 5.6848 8.5 6.00022C8.5 6.05582 8.50539 6.11927 8.51712 6.19443L8.54932 6.36152L8.60011 6.56671L8.71486 6.96094L8.88093 7.47951L9.10128 8.14742L9.22553 8.54092L9.32363 8.87669C9.45227 9.34313 9.5 9.65589 9.5 10.0002C9.5 10.5598 9.38615 11.129 9.19868 11.6914C9.12522 11.9118 9.05103 12.1013 8.98536 12.2518L8.89443 12.4474C8.64744 12.9414 8.04676 13.1416 7.55279 12.8946C7.05881 12.6477 6.85858 12.047 7.10557 11.553L7.17069 11.4089C7.20914 11.3174 7.25493 11.1981 7.30132 11.059C7.42635 10.6839 7.5 10.3156 7.5 10.0002C7.5 9.94462 7.49461 9.88117 7.48288 9.80601L7.45068 9.63892L7.39989 9.43373L7.28514 9.03949L7.11907 8.52093L6.89872 7.85301L6.77447 7.45952L6.67637 7.12375C6.54773 6.65731 6.5 6.34455 6.5 6.00022C6.5 5.44063 6.61385 4.8714 6.80132 4.30899C6.87478 4.08861 6.94897 3.89916 7.01464 3.74862L7.10557 3.55301C7.35256 3.05903 7.95324 2.8588 8.44721 3.10579Z"/><path class="rib" d="M11.9472 3.10579C12.4412 3.35278 12.6414 3.95345 12.3944 4.44743L12.3293 4.5915C12.2909 4.68308 12.2451 4.80229 12.1987 4.94145C12.0737 5.31654 12 5.6848 12 6.00022C12 6.05582 12.0054 6.11927 12.0171 6.19443L12.0493 6.36152L12.1001 6.56671L12.2149 6.96094L12.3809 7.47951L12.6013 8.14742L12.7255 8.54092L12.8236 8.87669C12.9523 9.34313 13 9.65589 13 10.0002C13 10.5598 12.8862 11.129 12.6987 11.6914C12.6252 11.9118 12.551 12.1013 12.4854 12.2518L12.3944 12.4474C12.1474 12.9414 11.5468 13.1416 11.0528 12.8946C10.5588 12.6477 10.3586 12.047 10.6056 11.553L10.6707 11.4089C10.7091 11.3174 10.7549 11.1981 10.8013 11.059C10.9263 10.6839 11 10.3156 11 10.0002C11 9.94462 10.9946 9.88117 10.9829 9.80601L10.9507 9.63892L10.8999 9.43373L10.7851 9.03949L10.6191 8.52093L10.3987 7.85301L10.2745 7.45952L10.1764 7.12375C10.0477 6.65731 10 6.34455 10 6.00022C10 5.44063 10.1138 4.8714 10.3013 4.30899C10.3748 4.08861 10.449 3.89916 10.5146 3.74862L10.6056 3.55301C10.8526 3.05903 11.4532 2.8588 11.9472 3.10579Z"/></svg>Кресла</button>
+          <button data-tab="wheel" type="button"><span class="mark"></span><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12ZM10.7627 19.9049C10.1039 18.2879 8.22077 13.9069 7 13.5C6.14617 13.2154 4.96833 13.2548 4.112 13.3416C4.68235 16.7196 7.37002 19.3781 10.7627 19.9049ZM4.32945 9.72049C5.31094 6.41274 8.37371 4 12 4C15.6263 4 18.6891 6.41274 19.6706 9.72049C18.0917 9.42464 15.2582 9 12 9C8.74181 9 5.90825 9.42464 4.32945 9.72049ZM19.888 13.3416C19.0317 13.2548 17.8538 13.2154 17 13.5C15.7792 13.9069 13.8961 18.2879 13.2373 19.9049C16.63 19.3781 19.3176 16.7196 19.888 13.3416Z"/></svg>Руль</button>
+          <button data-tab="glass" type="button"><span class="mark"></span><svg viewBox="0 0 24 24"><path d="M12.0001 3.99994C9.26611 3.99994 6.90948 4.39271 4.93384 5.05126C3.90806 5.39318 3.15634 5.74274 2.67871 6.02261L2.44537 6.16789C2.08579 6.40761 1.92089 6.85119 2.03655 7.26758L4.53655 16.2676C4.67674 16.7722 5.18258 17.0832 5.69619 16.9805L6.10916 16.9096L6.33031 16.8758L6.66781 16.8294L6.44506 16.1541L6.31763 15.7503L6.21437 15.3969L6.21235 15.3896C6.07446 14.8895 6.00656 14.4981 6.00045 14.0649L4.17707 7.50094L4.00978 7.58187C4.43682 7.36835 4.95562 7.15218 5.5663 6.94862C7.34066 6.35717 9.48403 5.99994 12.0001 5.99994C14.5161 5.99994 16.6595 6.35717 18.4338 6.94862L18.7315 7.05138C19.1182 7.18961 19.4641 7.33231 19.7692 7.47496L19.8221 7.50094L17.7751 14.8699L17.4412 14.8255L17.2128 14.7982L17.332 15.1703L17.5549 15.8463L17.6824 16.2501L17.7856 16.6035L17.7876 16.6108C17.8161 16.714 17.8416 16.8126 17.8642 16.9079L18.304 16.9805C18.8176 17.0832 19.3234 16.7722 19.4636 16.2676L21.9636 7.26758C22.0793 6.85119 21.9143 6.40761 21.5548 6.16789L21.3214 6.02261C20.8438 5.74274 20.0921 5.39318 19.0663 5.05126C17.0907 4.39271 14.734 3.99994 12.0001 3.99994Z"/><path d="M7.17637 15.1238L7.27447 15.4595L7.39872 15.853L7.61907 16.5209L7.78514 17.0395L7.89989 17.4337L7.95068 17.6389L7.98288 17.806C7.99461 17.8812 8 17.9446 8 18.0002C8 18.3156 7.92635 18.6839 7.80132 19.059C7.75493 19.1981 7.70914 19.3174 7.67069 19.4089L7.60557 19.553C7.35858 20.047 7.55881 20.6477 8.05279 20.8946C8.54676 21.1416 9.14744 20.9414 9.39443 20.4474L9.48536 20.2518C9.55103 20.1013 9.62522 19.9118 9.69868 19.6914C9.88615 19.129 10 18.5598 10 18.0002C10 17.6559 9.95226 17.3431 9.82363 16.8767L9.72553 16.5409L9.60128 16.1474L9.38093 15.4795L9.21486 14.9609L9.10011 14.5667L9.04932 14.3615L9.01712 14.1944C9.00539 14.1193 9 14.0558 9 14.0002C9 13.6848 9.07365 13.3165 9.19868 12.9414C9.24507 12.8023 9.29086 12.6831 9.32931 12.5915L9.39443 12.4474C9.64142 11.9535 9.44119 11.3528 8.94721 11.1058C8.45324 10.8588 7.85256 11.059 7.60557 11.553L7.51464 11.7486C7.44897 11.8992 7.37478 12.0886 7.30132 12.309C7.11385 12.8714 7 13.4406 7 14.0002C7 14.3445 7.04773 14.6573 7.17637 15.1238Z"/><path d="M14.2745 15.4595L14.1764 15.1238C14.0477 14.6573 14 14.3445 14 14.0002C14 13.4406 14.1138 12.8714 14.3013 12.309C14.3748 12.0886 14.449 11.8992 14.5146 11.7486L14.6056 11.553C14.8526 11.059 15.4532 10.8588 15.9472 11.1058C16.4412 11.3528 16.6414 11.9535 16.3944 12.4474L16.3293 12.5915C16.2909 12.6831 16.2451 12.8023 16.1987 12.9414C16.0737 13.3165 16 13.6848 16 14.0002C16 14.0558 16.0054 14.1193 16.0171 14.1944L16.0493 14.3615L16.1001 14.5667L16.2149 14.9609L16.3809 15.4795L16.6013 16.1474L16.7255 16.5409L16.8236 16.8767C16.8317 16.9058 16.8394 16.9344 16.8468 16.9624C16.958 17.3823 17 17.6774 17 18.0002C17 18.5598 16.8862 19.129 16.6987 19.6914C16.6252 19.9118 16.551 20.1013 16.4854 20.2518L16.3944 20.4474C16.3636 20.5092 16.3272 20.5663 16.2861 20.6186C15.9989 20.9845 15.485 21.1108 15.0528 20.8946C14.5588 20.6477 14.3586 20.047 14.6056 19.553L14.6707 19.4089C14.7091 19.3174 14.7549 19.1981 14.8013 19.059C14.8091 19.0355 14.8167 19.0121 14.8242 18.9888C14.9353 18.6381 15 18.2959 15 18.0002C15 17.9446 14.9946 17.8812 14.9829 17.806L14.9507 17.6389L14.8999 17.4337L14.7851 17.0395L14.6191 16.5209L14.3987 15.853L14.2745 15.4595Z"/><path d="M12.8944 12.4474C13.1414 11.9535 12.9412 11.3528 12.4472 11.1058C11.9532 10.8588 11.3526 11.059 11.1056 11.553L11.0146 11.7486C10.949 11.8992 10.8748 12.0886 10.8013 12.309C10.6138 12.8714 10.5 13.4406 10.5 14.0002C10.5 14.3445 10.5477 14.6573 10.6764 15.1238L10.7745 15.4595L10.8987 15.853L11.1191 16.5209L11.2851 17.0395L11.3999 17.4337L11.4507 17.6389L11.4829 17.806C11.4946 17.8812 11.5 17.9446 11.5 18.0002C11.5 18.3156 11.4263 18.6839 11.3013 19.059C11.2549 19.1981 11.2091 19.3174 11.1707 19.4089L11.1056 19.553C10.8586 20.047 11.0588 20.6477 11.5528 20.8946C12.0468 21.1416 12.6474 20.9414 12.8944 20.4474L12.9854 20.2518C13.051 20.1013 13.1252 19.9118 13.1987 19.6914C13.3862 19.129 13.5 18.5598 13.5 18.0002C13.5 17.6559 13.4523 17.3431 13.3236 16.8767L13.2255 16.5409L13.1013 16.1474L12.8809 15.4795L12.7149 14.9609L12.6001 14.5667L12.5493 14.3615L12.5171 14.1944C12.5054 14.1193 12.5 14.0558 12.5 14.0002C12.5 13.6848 12.5737 13.3165 12.6987 12.9414C12.7451 12.8023 12.7909 12.6831 12.8293 12.5915L12.8944 12.4474Z"/></svg>Стёкла</button>
+          <button data-tab="panorama" type="button"><span class="mark"></span><svg viewBox="0 0 24 24"><path d="M2 15h20v5H2zM6 9h12v4H6zM9 4h6v3H9z"/></svg>Панорама</button>
+          <button data-tab="parking" type="button"><span class="mark"></span><svg viewBox="0 0 24 24"><path d="M12 10a2 2 0 1 0 .01 0zM6 11h2a4 4 0 0 1 8 0h2a6 6 0 0 0-12 0zM2 10h2a8 8 0 0 1 16 0h2A10 10 0 0 0 2 10zM4 16h4v2H4zM10 16h4v2h-4zM16 16h4v2h-4z"/></svg>Парктроники / 360</button>
+          <button data-tab="apps" type="button"><span class="mark"></span><svg viewBox="0 0 24 24"><path d="M6 4C4.89543 4 4 4.89543 4 6V9C4 10.1046 4.89543 11 6 11H9C10.1046 11 11 10.1046 11 9V6C11 4.89543 10.1046 4 9 4H6Z"/><path d="M6 13C4.89543 13 4 13.8954 4 15V18C4 19.1046 4.89543 20 6 20H9C10.1046 20 11 19.1046 11 18V15C11 13.8954 10.1046 13 9 13H6Z"/><path d="M13 6C13 4.89543 13.8954 4 15 4H18C19.1046 4 20 4.89543 20 6V9C20 10.1046 19.1046 11 18 11H15C13.8954 11 13 10.1046 13 9V6Z"/><path d="M15 13C13.8954 13 13 13.8954 13 15V18C13 19.1046 13.8954 20 15 20H18C19.1046 20 20 19.1046 20 18V15C20 13.8954 19.1046 13 18 13H15Z"/></svg>Приложения</button>
+        </nav>
+        <div class="content">
+      <div class="page" id="page-general">
+        <div class="card">
+          <div class="section">Ограничения</div>
+          <div class="row"><div class="grow title">Учитывать температуру за бортом</div><button class="switch" id="use-temp" type="button" aria-pressed="true"></button></div>
+          <div class="hint">Включено: подогревы, вентиляция, руль и стёкла срабатывают только если температура за бортом подходит под выбранный порог. Выключено: порог не проверяется, включённые сценарии сработают при любой температуре, даже если датчика нет.</div>
+          <div class="row"><div class="grow title">Запускать при удалённом автозапуске</div><button class="switch" id="remote" type="button" aria-pressed="true"></button></div>
+        </div>
+        <div class="card">
+          <div class="section">Защита от повторных срабатываний</div>
+          <div class="row">
+            <div class="grow">Пауза между короткими поездками</div>
+            <button class="step" data-step="cooldown" data-dir="-1" type="button">–</button>
+            <div class="value" id="cooldown">0 мин — без ограничения</div>
+            <button class="step" data-step="cooldown" data-dir="1" type="button">+</button>
+          </div>
+          <div class="hint">Если заглушили двигатель и завели снова раньше этого времени, автоматика не включится заново. Короткая остановка не считается новой поездкой. Ноль — включать после каждой стоянки.</div>
+          <div class="row">
+            <div class="grow">Не включать после начала поездки</div>
+            <button class="step" data-step="cutoff" data-dir="-1" type="button">–</button>
+            <div class="value" id="cutoff">0 мин — без ограничения</div>
+            <button class="step" data-step="cutoff" data-dir="1" type="button">+</button>
+          </div>
+          <div class="hint">Столько минут после запуска подогрев, вентиляция, руль и стёкла ещё могут включиться. Дальше они уже не включатся, даже если температура за бортом изменится. Уже включённое остаётся. Ноль — срока нет: сценарий включится, когда температура подойдёт, в любой момент поездки.</div>
+        </div>
+        <div class="card">
+          <div class="section">Профили</div>
+          <div class="row"><div class="grow title">Водитель 1 для всех</div><button class="switch off" id="force-one" type="button" aria-pressed="false"></button></div>
+          <div class="row"><div class="grow title">Выбор водителя по Bluetooth</div><button class="switch" id="bt-select" type="button" aria-pressed="true"></button></div>
+        </div>
+        <div class="card banner" id="banner">
+          <div id="banner-text">Найден водитель «Водитель 2». Применить настройки?</div>
+          <div class="row">
+            <button class="pill primary" id="banner-apply" type="button">Применить</button>
+            <button class="pill" id="banner-dismiss" type="button">Не сейчас</button>
+          </div>
+        </div>
+        <div class="drivers" id="drivers"></div>
+      </div>
+      <div class="page hidden" id="page-climate">
+        <div class="card">
+          <div class="section">Климат</div>
+          <div class="hint">Один раз в начале поездки.</div>
+          <div class="row"><div class="grow title">Включить климат</div><button class="switch off" id="cl-power" type="button" aria-pressed="false"></button></div>
+          <div class="row"><div class="grow title">Кондиционер</div><button class="switch off" id="cl-ac" type="button" aria-pressed="false"></button></div>
+        </div>
+        <div class="card">
+          <div class="row"><div class="grow title">Температура</div><button class="switch off" id="cl-temp" type="button" aria-pressed="false"></button></div>
+          <div class="row">
+            <div class="grow">Выставить</div>
+            <button class="step" data-step="temp" data-dir="-1" type="button">–</button>
+            <div class="value" id="temp">22°</div>
+            <button class="step" data-step="temp" data-dir="1" type="button">+</button>
+          </div>
+          <div class="hint">Если выключено, температура не изменится и останется такой, какой была выставлена при прошлом запуске.</div>
+        </div>
+        <div class="card">
+          <div class="row"><div class="grow title">Скорость обдува</div><button class="switch off" id="cl-fan" type="button" aria-pressed="false"></button></div>
+          <div class="row">
+            <div class="grow">Выставить</div>
+            <button class="step" data-step="fan" data-dir="-1" type="button">–</button>
+            <div class="value" id="fan">3</div>
+            <button class="step" data-step="fan" data-dir="1" type="button">+</button>
+          </div>
+          <div class="hint">Если выключено, скорость обдува не изменится и останется такой, какой была выставлена при прошлом запуске.</div>
+        </div>
+      </div>
+      <div class="page hidden" id="page-seats"><div id="seats"></div></div>
+      <div class="page hidden" id="page-wheel"><div id="wheel"></div></div>
+      <div class="page hidden" id="page-glass"><div id="glass"></div></div>
+      <div class="page hidden" id="page-panorama">
+        <div class="card">
+          <div class="section">Панорама</div>
+          <div class="row"><div class="grow title">Открывать шторку панорамы при запуске</div><button class="switch off" id="panorama" type="button" aria-pressed="false"></button></div>
+          <div class="hint">Один раз в поездке, когда двигатель уже запущен. Сдвигает шторку панорамы в открытое положение.</div>
+        </div>
+      </div>
+      <div class="page hidden" id="page-parking">
+        <div class="card">
+          <div class="row"><div class="grow title">Парктроники</div><button class="switch off" id="sensors-on" type="button" aria-pressed="false"></button></div>
+          <div class="row">
+            <div class="grow">если ниже</div>
+            <button class="step" data-step="sensors" data-dir="-1" type="button">–</button>
+            <div class="value" id="sensors">10 км/ч</div>
+            <button class="step" data-step="sensors" data-dir="1" type="button">+</button>
+          </div>
+          <div class="hint">Сработает, когда скорость упадёт до выбранной или ниже. Сначала нужно ехать быстрее. На месте не включается.</div>
+        </div>
+        <div class="card">
+          <div class="row"><div class="grow title">Камера 360</div><button class="switch off" id="camera-on" type="button" aria-pressed="false"></button></div>
+          <div class="row">
+            <div class="grow">если ниже</div>
+            <button class="step" data-step="camera" data-dir="-1" type="button">–</button>
+            <div class="value" id="camera">15 км/ч</div>
+            <button class="step" data-step="camera" data-dir="1" type="button">+</button>
+          </div>
+          <div class="hint">Сработает, когда скорость упадёт до выбранной или ниже. Сначала нужно ехать быстрее. На месте не включается.</div>
+        </div>
+        <div class="card">
+          <div class="row"><div class="grow title">Включать парктроники вместе с камерой</div><button class="switch" id="sensors-camera" type="button" aria-pressed="true"></button></div>
+          <div class="hint">Это для случаев, когда машина сама включает круговой обзор на повороте или при движении задним ходом.</div>
+        </div>
+      </div>
+      <div class="page hidden" id="page-apps">
+        <div class="card">
+          <div class="section">Приложения</div>
+          <div class="hint">Эти приложения откроются один раз в начале поездки.</div>
+          <div class="row"><div class="grow title">JePlay</div><button class="switch off" id="app-jeplay" type="button" aria-pressed="false"></button></div>
+          <div class="row"><div class="grow title">Яндекс Навигатор</div><button class="switch" id="app-navi" type="button" aria-pressed="true"></button></div>
+          <div class="row"><div class="grow title">Музыка</div><button class="switch off" id="app-music" type="button" aria-pressed="false"></button></div>
+          <div class="row"><div class="grow title">Радио</div><button class="switch off" id="app-radio" type="button" aria-pressed="false"></button></div>
+        </div>
+      </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const seats = [
+      { id: "dh", title: "Подогрев сиденья водителя", below: true, on: true, t: 10, level: 2, off: 3 },
+      { id: "ph", title: "Подогрев сиденья пассажира", below: true, on: true, t: 10, level: 2, off: 3 },
+      { id: "rl", title: "Подогрев заднего левого", below: true, on: false, t: 5, level: 1, off: 3 },
+      { id: "rr", title: "Подогрев заднего правого", below: true, on: false, t: 5, level: 1, off: 3 },
+      { id: "dv", title: "Вентиляция сиденья водителя", below: false, on: false, t: 26, level: 2, off: 3 },
+      { id: "pv", title: "Вентиляция сиденья пассажира", below: false, on: false, t: 26, level: 2, off: 3 }
+    ];
+    const wheel = [
+      { id: "wheel", title: "Подогрев руля", below: true, on: true, t: 10, off: 3 }
+    ];
+    const glass = [
+      { id: "wind", title: "Обогрев нитями лобового стекла", below: true, on: true, t: 5, off: 3, note: "Это нити в стекле, не обдув." },
+      { id: "blow", title: "Обдув лобового стекла", below: true, on: false, t: 5, off: 3, note: "Направляет поток воздуха на лобовое стекло." },
+      { id: "rear", title: "Обогрев заднего стекла и зеркал", below: true, on: true, t: 5, off: 3 }
+    ];
+    const climateRules = [
+      { id: "recirc", title: "Рециркуляция", below: true, on: false, t: 10, off: 3, note: "Помогает быстрее поднять температуру в салоне: забирает уже тёплый воздух изнутри, а не холодный с улицы." }
+    ];
+    const drivers = [
+      { name: "Водитель 1", bt: "iPhone Анны", active: true },
+      { name: "Водитель 2", bt: "", active: false },
+      { name: "Водитель 3", bt: "Pixel", active: false }
+    ];
+    const limits = { cooldown: 0, cutoff: 0, temp: 22, fan: 3, sensors: 10, camera: 15 };
+    let active = 1;
+
+    function el(html) {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = html.trim();
+      return wrap.firstElementChild;
+    }
+    function minutes(v) { return v === 0 ? "0 мин — без ограничения" : v + " мин"; }
+    function runFor(v) { return v === 0 ? "0 мин — не выключать" : v + " мин"; }
+    function ruleCard(rule, binary) {
+      const levels = binary ? "" : `<div class="row"><div class="grow hint" style="margin:0">Уровень</div><div class="levels">` +
+        [1, 2, 3].map(n => `<button class="level${n === rule.level ? " on" : ""}" data-level="${rule.id}:${n}" type="button">${n}</button>`).join("") +
+        `</div></div>`;
+      const note = rule.note ? `<div class="hint">${rule.note}</div>` : "";
+      return el(`<div class="card" data-rule="${rule.id}">
+        <div class="row"><div class="grow title">${rule.title}</div><button class="switch${rule.on ? "" : " off"}" data-toggle="${rule.id}" type="button"></button></div>
+        ${note}
+        <div class="row">
+          <div class="grow">${rule.below ? "если ниже" : "если выше"}</div>
+          <button class="step" data-temp="${rule.id}" data-dir="-1" type="button">–</button>
+          <div class="value" id="t-${rule.id}">${rule.t}°</div>
+          <button class="step" data-temp="${rule.id}" data-dir="1" type="button">+</button>
+        </div>
+        <div class="row">
+          <div class="grow">Выключать через</div>
+          <button class="step" data-off="${rule.id}" data-dir="-1" type="button">–</button>
+          <div class="value" id="off-${rule.id}">${runFor(rule.off)}</div>
+          <button class="step" data-off="${rule.id}" data-dir="1" type="button">+</button>
+        </div>
+        <div class="hint">Через столько минут выключится само. Ноль — не выключать, останется до конца поездки.</div>
+        ${levels}
+      </div>`);
+    }
+    function mount() {
+      seats.forEach(rule => document.getElementById("seats").appendChild(ruleCard(rule, false)));
+      wheel.forEach(rule => document.getElementById("wheel").appendChild(ruleCard(rule, true)));
+      glass.forEach(rule => document.getElementById("glass").appendChild(ruleCard(rule, true)));
+      climateRules.forEach(rule => document.getElementById("page-climate").appendChild(ruleCard(rule, true)));
+      const host = document.getElementById("drivers");
+      drivers.forEach((driver, index) => {
+        const slot = index + 1;
+        host.appendChild(el(`<div class="card">
+          <input type="text" value="${driver.name}" data-name="${slot}" />
+          <div class="badge">${driver.active ? "Сейчас выбран" : ""}</div>
+          <div class="stack">
+            <button class="pill" data-bt="${slot}" type="button">Устройство: ${driver.bt || "Не задано"}</button>
+            <button class="pill primary" data-apply="${slot}" type="button">Применить профиль</button>
+            <button class="pill" type="button">Сохранить сиденья</button>
+          </div>
+        </div>`));
+      });
+    }
+    function allRules() { return seats.concat(wheel, glass, climateRules); }
+    function findRule(id) { return allRules().find(rule => rule.id === id); }
+    document.addEventListener("click", (event) => {
+      const toggle = event.target.closest("[data-toggle]");
+      if (toggle) {
+        const rule = findRule(toggle.dataset.toggle);
+        rule.on = !rule.on;
+        toggle.classList.toggle("off", !rule.on);
+        return;
+      }
+      const temp = event.target.closest("[data-temp]");
+      if (temp) {
+        const rule = findRule(temp.dataset.temp);
+        rule.t = Math.max(-40, Math.min(50, rule.t + Number(temp.dataset.dir)));
+        document.getElementById("t-" + rule.id).textContent = rule.t + "°";
+        return;
+      }
+      const off = event.target.closest("[data-off]");
+      if (off) {
+        const rule = findRule(off.dataset.off);
+        rule.off = Math.max(0, Math.min(60, rule.off + Number(off.dataset.dir)));
+        document.getElementById("off-" + rule.id).textContent = runFor(rule.off);
+        return;
+      }
+      const level = event.target.closest("[data-level]");
+      if (level) {
+        const [id, n] = level.dataset.level.split(":");
+        findRule(id).level = Number(n);
+        level.parentElement.querySelectorAll(".level").forEach(button => button.classList.toggle("on", button === level));
+        return;
+      }
+      const step = event.target.closest("[data-step]");
+      if (step) {
+        const key = step.dataset.step;
+        if (key === "temp") limits.temp = Math.max(15, Math.min(31, limits.temp + Number(step.dataset.dir)));
+        else if (key === "fan") limits.fan = Math.max(1, Math.min(7, limits.fan + Number(step.dataset.dir)));
+        else if (key === "sensors" || key === "camera") limits[key] = Math.max(5, Math.min(40, limits[key] + Number(step.dataset.dir) * 5));
+        else limits[key] = Math.max(0, Math.min(180, limits[key] + Number(step.dataset.dir) * 5));
+        const speed = key === "sensors" || key === "camera";
+        document.getElementById(key).textContent = key === "temp" ? limits.temp + "°" : key === "fan" ? String(limits.fan) : speed ? limits[key] + " км/ч" : minutes(limits[key]);
+        return;
+      }
+      const sw = event.target.closest(".switch");
+      if (sw && sw.id) {
+        const off = sw.classList.toggle("off");
+        sw.setAttribute("aria-pressed", String(!off));
+        if (sw.id === "bt-select") document.getElementById("banner").classList.toggle("hidden", off);
+        return;
+      }
+      const apply = event.target.closest("[data-apply]");
+      if (apply) {
+        active = Number(apply.dataset.apply);
+        document.querySelectorAll("#drivers .card").forEach((card, index) => {
+          card.querySelector(".badge").textContent = index + 1 === active ? "Сейчас выбран" : "";
+        });
+        document.getElementById("status").textContent = "Включено в этой поездке";
+        document.getElementById("status").classList.add("ok");
+        show("seats");
+      }
+    });
+    function show(name) {
+      document.querySelectorAll(".content .page").forEach(page => page.classList.toggle("hidden", page.id !== "page-" + name));
+      document.querySelectorAll(".rail button").forEach(button => button.classList.toggle("on", button.dataset.tab === name));
+    }
+    document.querySelectorAll(".rail button").forEach(button => {
+      button.onclick = () => show(button.dataset.tab);
+    });
+    document.getElementById("apply").onclick = () => {
+      document.getElementById("status").textContent = "Включено в этой поездке";
+      document.getElementById("status").classList.add("ok");
+    };
+    document.getElementById("banner-apply").onclick = () => {
+      document.getElementById("banner").classList.add("hidden");
+      document.querySelector('[data-apply="2"]').click();
+    };
+    document.getElementById("banner-dismiss").onclick = () => document.getElementById("banner").classList.add("hidden");
+    mount();
+    document.getElementById("banner").classList.remove("hidden");
+  </script>
+</body>
+</html>

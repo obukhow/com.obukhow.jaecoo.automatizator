@@ -1,0 +1,367 @@
+package com.obukhow.jaecoo.automatizator
+
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import com.obukhow.jaecoo.automatizator.car.DesayVehicle
+import com.obukhow.jaecoo.automatizator.car.VehicleSnapshot
+import com.obukhow.jaecoo.automatizator.engine.BlockReason
+import com.obukhow.jaecoo.automatizator.engine.ClimateEngine
+import com.obukhow.jaecoo.automatizator.engine.LowSpeedEngine
+import com.obukhow.jaecoo.automatizator.engine.LowSpeedMemory
+import com.obukhow.jaecoo.automatizator.engine.World
+import com.obukhow.jaecoo.automatizator.model.DriverProfile
+import com.obukhow.jaecoo.automatizator.model.LaunchApps
+import com.obukhow.jaecoo.automatizator.model.Rule
+import com.obukhow.jaecoo.automatizator.model.RuleId
+import com.obukhow.jaecoo.automatizator.model.SessionState
+import com.obukhow.jaecoo.automatizator.model.Settings
+import com.obukhow.jaecoo.automatizator.store.AutomationStore
+import java.util.concurrent.Executors
+
+enum class RunStatus {
+    OFFLINE,
+    WAIT_IGNITION,
+    COOLDOWN,
+    CUTOFF,
+    NO_TEMP,
+    APPLIED,
+    IDLE,
+}
+
+data class Snapshot(
+    val settings: Settings,
+    val session: SessionState,
+    val outsideC: Int?,
+    val online: Boolean,
+    val status: RunStatus,
+)
+
+class AutomationController(context: Context) {
+    private val appContext = context.applicationContext
+    private val store = AutomationStore(appContext)
+    private val vehicle = DesayVehicle(appContext)
+    private val executor = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    private var settings: Settings = store.loadSettings()
+    private var session: SessionState = store.loadSession()
+    private var outsideC: Int? = null
+    private var online: Boolean = false
+    private var status: RunStatus = RunStatus.OFFLINE
+    private var ignoreCarSlotUntil: Long = 0L
+    private var aroundViewWasShowing = false
+
+    var listener: ((Snapshot) -> Unit)? = null
+
+    fun start() {
+        executor.execute {
+            vehicle.initialize()
+            evaluate(force = false)
+        }
+    }
+
+    fun poll() {
+        executor.execute { evaluate(force = false) }
+    }
+
+    fun edit(transform: (Settings) -> Settings) {
+        executor.execute {
+            settings = transform(settings)
+            store.saveSettings(settings)
+            dispatch()
+        }
+    }
+
+    fun noteScreen(on: Boolean) {
+        executor.execute {
+            if (on && session.headUnitOnAt == 0L) {
+                session = session.copy(headUnitOnAt = System.currentTimeMillis())
+                store.saveSession(session)
+            }
+            evaluate(force = false)
+        }
+    }
+
+    fun noteBluetooth(name: String?) {
+        val trimmed = name?.trim().orEmpty()
+        if (trimmed.isEmpty()) return
+        executor.execute {
+            val dismissed = if (trimmed.equals(session.connectedBluetooth, true)) {
+                session.dismissedBluetooth
+            } else {
+                ""
+            }
+            session = session.copy(connectedBluetooth = trimmed, dismissedBluetooth = dismissed)
+            store.saveSession(session)
+            evaluate(force = false)
+        }
+    }
+
+    fun selectDriver(slot: Int) {
+        if (slot !in 1..3) return
+        executor.execute {
+            ignoreCarSlotUntil = System.currentTimeMillis() + 8_000L
+            session = session.copy(activeDriver = slot, applied = emptySet(), pendingDriver = 0)
+            store.saveSession(session)
+            vehicle.allOff()
+            if (!settings.forceDriverOne) vehicle.recallDriver(slot)
+            evaluate(force = true)
+        }
+    }
+
+    fun confirmPending() {
+        executor.execute {
+            val slot = session.pendingDriver
+            if (slot !in 1..3) return@execute
+            ignoreCarSlotUntil = System.currentTimeMillis() + 8_000L
+            session = session.copy(activeDriver = slot, applied = emptySet(), pendingDriver = 0)
+            store.saveSession(session)
+            vehicle.allOff()
+            vehicle.recallDriver(slot)
+            evaluate(force = true)
+        }
+    }
+
+    fun dismissPending() {
+        executor.execute {
+            session = session.copy(
+                pendingDriver = 0,
+                dismissedBluetooth = session.connectedBluetooth,
+            )
+            store.saveSession(session)
+            dispatch()
+        }
+    }
+
+    fun saveSeats(slot: Int) {
+        if (slot !in 1..3) return
+        executor.execute { vehicle.saveDriver(slot) }
+    }
+
+    fun applyNow() {
+        executor.execute {
+            session = session.copy(applied = emptySet())
+            store.saveSession(session)
+            evaluate(force = true)
+        }
+    }
+
+    fun setBluetooth(slot: Int, deviceName: String) {
+        edit { current ->
+            current.copy(
+                drivers = current.drivers.map { driver ->
+                    if (driver.slot == slot) driver.copy(bluetoothName = deviceName) else driver
+                },
+            )
+        }
+    }
+
+    private fun evaluate(force: Boolean) {
+        val reading = vehicle.read()
+        online = reading.online
+        if (reading.outsideC != null) outsideC = reading.outsideC
+
+        val now = System.currentTimeMillis()
+        val knownIgnition = knownIgnition(reading)
+        session = updateLatch(session, knownIgnition, now)
+
+        val followCar = System.currentTimeMillis() >= ignoreCarSlotUntil
+        val slot = ClimateEngine.profileSlot(
+            settings.forceDriverOne,
+            if (followCar) reading.driverSlot else null,
+            session.activeDriver,
+        )
+        if (slot != session.activeDriver) {
+            if (reading.online) vehicle.allOff()
+            session = session.copy(
+                activeDriver = slot,
+                applied = emptySet(),
+                appliedAt = emptyMap(),
+                released = emptySet(),
+            )
+        }
+
+        val suggestion = ClimateEngine.suggestDriver(
+            settings.bluetoothSelect,
+            session.connectedBluetooth,
+            settings.drivers,
+            session.activeDriver,
+            session.dismissedBluetooth,
+        )
+        session = session.copy(pendingDriver = suggestion)
+
+        session = applyLowSpeed(reading.online, knownIgnition, reading.speedKmh)
+
+        val profile = profile(settings, session.activeDriver)
+        val world = world(now, knownIgnition, reading)
+        val plan = ClimateEngine.plan(profile.rules, settings.gates, world)
+        val tripOpen = ClimateEngine.plan(emptyList(), settings.gates, world).block == BlockReason.NONE
+        if (reading.online && tripOpen) session = applyTripExtras()
+        if (reading.online && (force || plan.actions.isNotEmpty())) {
+            plan.actions.forEach { action -> vehicle.apply(action.id, action.level) }
+            if (plan.actions.isNotEmpty()) {
+                val started = session.appliedAt.toMutableMap()
+                plan.actions.forEach { action -> if (action.id !in started) started[action.id] = now }
+                session = session.copy(
+                    applied = session.applied + plan.actions.map { it.id },
+                    appliedAt = started,
+                )
+            }
+        }
+        val due = ClimateEngine.dueOff(profile.rules, session.appliedAt, session.released, now)
+        if (reading.online && due.isNotEmpty()) {
+            due.forEach { id -> vehicle.apply(id, 0) }
+            session = session.copy(released = session.released + due)
+        }
+        status = statusFor(reading.online, knownIgnition, plan.block, session.applied)
+        store.saveSession(session)
+        dispatch()
+    }
+
+    private fun applyTripExtras(): SessionState {
+        var next = session
+        if (!next.climateStartApplied && settings.climateStart.hasWork()) {
+            vehicle.applyClimateStart(settings.climateStart)
+            next = next.copy(climateStartApplied = true)
+        }
+        if (settings.openPanorama && !next.panoramaOpened) {
+            vehicle.openPanorama()
+            next = next.copy(panoramaOpened = true)
+        }
+        if (!next.appsLaunched && settings.launchPackages.isNotEmpty()) {
+            launchApps(settings.launchPackages)
+            next = next.copy(appsLaunched = true)
+        }
+        return next
+    }
+
+    private fun launchApps(packages: List<String>) {
+        val manager = appContext.packageManager
+        LaunchApps.ordered(packages).forEach { packageName ->
+            val intent = manager.getLaunchIntentForPackage(packageName) ?: return@forEach
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { appContext.startActivity(intent) }
+        }
+    }
+
+    private fun applyLowSpeed(online: Boolean, ignition: Boolean?, speedKmh: Int?): SessionState {
+        if (ignition == false) {
+            aroundViewWasShowing = false
+            return session.copy(cameraArmed = false, sensorArmed = false, cameraOpen = false)
+        }
+        val showing = if (online) vehicle.aroundViewShowing() else null
+        if (online && settings.sensorsWithCamera && showing == true && !aroundViewWasShowing) {
+            vehicle.enableParkingSensors()
+        }
+        if (showing != null) aroundViewWasShowing = showing
+        if (speedKmh == null) return session
+        val step = LowSpeedEngine.step(
+            settings.sensors,
+            settings.camera,
+            speedKmh,
+            LowSpeedMemory(session.cameraArmed, session.sensorArmed, session.cameraOpen || showing == true),
+        )
+        if (online) {
+            if (step.action.openCamera) vehicle.openAroundView()
+            if (step.action.enableSensors) vehicle.enableParkingSensors()
+        }
+        return session.copy(
+            cameraArmed = step.memory.cameraArmed,
+            sensorArmed = step.memory.sensorArmed,
+            cameraOpen = step.memory.cameraOpen,
+        )
+    }
+
+    private fun knownIgnition(reading: VehicleSnapshot): Boolean? {
+        if (reading.engineRunning == null && reading.remoteStart == null) return null
+        return ClimateEngine.ignitionOn(
+            reading.engineRunning == true,
+            reading.remoteStart == true,
+            settings.gates.allowRemoteStart,
+        )
+    }
+
+    private fun updateLatch(session: SessionState, ignition: Boolean?, now: Long): SessionState {
+        if (ignition == null) return session
+        return if (session.engineLatched && !ignition) {
+            session.copy(
+                engineLatched = false,
+                applied = emptySet(),
+                appliedAt = emptyMap(),
+                released = emptySet(),
+                lastEngineOffAt = now,
+                headUnitOnAt = 0L,
+                climateStartApplied = false,
+                panoramaOpened = false,
+                appsLaunched = false,
+            )
+        } else if (!session.engineLatched && ignition) {
+            session.copy(
+                engineLatched = true,
+                headUnitOnAt = if (session.headUnitOnAt == 0L) now else session.headUnitOnAt,
+            )
+        } else {
+            session
+        }
+    }
+
+    private fun world(now: Long, ignition: Boolean?, reading: VehicleSnapshot): World {
+        val engine = when {
+            reading.engineRunning != null -> reading.engineRunning
+            ignition == null -> session.engineLatched
+            else -> false
+        }
+        val remote = reading.remoteStart == true
+        return World(
+            nowMillis = now,
+            engineRunning = engine,
+            remoteStart = remote,
+            outsideC = outsideC,
+            headUnitOnAt = session.headUnitOnAt,
+            lastEngineOffAt = session.lastEngineOffAt,
+            applied = session.applied,
+        )
+    }
+
+    private fun statusFor(online: Boolean, ignition: Boolean?, block: BlockReason, applied: Set<RuleId>): RunStatus {
+        if (!online && ignition == null && !session.engineLatched) return RunStatus.OFFLINE
+        return when (block) {
+            BlockReason.IGNITION -> RunStatus.WAIT_IGNITION
+            BlockReason.COOLDOWN -> RunStatus.COOLDOWN
+            BlockReason.CUTOFF -> RunStatus.CUTOFF
+            BlockReason.NO_TEMP -> RunStatus.NO_TEMP
+            BlockReason.NONE -> if (applied.isNotEmpty()) RunStatus.APPLIED else RunStatus.IDLE
+        }
+    }
+
+    private fun dispatch() {
+        val snap = Snapshot(settings, session, outsideC, online, status)
+        val callback = listener
+        main.post { callback?.invoke(snap) }
+    }
+
+    companion object {
+        fun profile(settings: Settings, slot: Int): DriverProfile =
+            settings.drivers.firstOrNull { it.slot == slot } ?: settings.drivers.first()
+
+        fun updateRule(settings: Settings, slot: Int, ruleId: RuleId, transform: (Rule) -> Rule): Settings =
+            settings.copy(
+                drivers = settings.drivers.map { driver ->
+                    if (driver.slot != slot) driver
+                    else driver.copy(rules = driver.rules.map { if (it.id == ruleId) transform(it) else it })
+                },
+            )
+    }
+}
+
+object Automatizator {
+    @Volatile
+    private var controller: AutomationController? = null
+
+    fun controller(context: Context): AutomationController =
+        controller ?: synchronized(this) {
+            controller ?: AutomationController(context.applicationContext).also { controller = it }
+        }
+}
