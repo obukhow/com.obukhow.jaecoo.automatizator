@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -51,6 +52,26 @@ object Widgets {
             },
             null,
         )
+    }
+
+    /** Stepper buttons light up in the accent color while they are held. */
+    fun lightWhilePressed(button: Button, palette: AppPalette) {
+        val density = button.resources.displayMetrics.density
+        val radius = 24f * density
+        val stroke = (1 * density).roundToInt().coerceAtLeast(1)
+        fun disk(fill: Int, edge: Int) = GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = radius
+            setStroke(stroke, edge)
+        }
+        button.setTextColor(ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+            intArrayOf(palette.onAccent, palette.primaryText),
+        ))
+        button.background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), disk(palette.accent, palette.accent))
+            addState(intArrayOf(), disk(palette.button, palette.outline))
+        }
     }
 
     fun applyLargeSwitch(switch: Switch, palette: AppPalette) {

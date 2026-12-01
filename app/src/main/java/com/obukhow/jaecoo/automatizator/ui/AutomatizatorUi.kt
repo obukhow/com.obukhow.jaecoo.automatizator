@@ -3,6 +3,7 @@ package com.obukhow.jaecoo.automatizator.ui
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -362,6 +363,7 @@ class AutomatizatorUi(
         val icon = ImageView(context).apply {
             setImageResource(item.icon)
             scaleType = ImageView.ScaleType.FIT_CENTER
+            (drawable?.mutate() as? LayerDrawable)?.getDrawable(0)?.mutate()
         }
         val title = TextView(context).apply {
             text = context.getString(item.title)
@@ -381,7 +383,7 @@ class AutomatizatorUi(
             })
             addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         }
-        return RailRow(row, bar, icon, title, item != SettingsTab.SEATS)
+        return RailRow(row, bar, icon, title)
     }
 
     private fun climateStartPage(): LinearLayout {
@@ -456,6 +458,9 @@ class AutomatizatorUi(
         card.addView(row.first)
         val step = stepper(context.getString(R.string.climate_set), initial, read, format, range) { next ->
             onEdit { it.copy(climateStart = value(it.climateStart, next)) }
+        }
+        if (title == R.string.climate_temp) {
+            step.root.setPadding(0, Widgets.dp(context, 12), 0, Widgets.dp(context, 12))
         }
         card.addView(step.root, Widgets.matchWidth(Widgets.dp(context, 8)))
         card.addView(hint(context.getString(explanation)))
@@ -566,7 +571,32 @@ class AutomatizatorUi(
             val slot = snapshot?.session?.activeDriver ?: 1
             onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(thresholdC = value) } }
         }
-        card.addView(step.root, Widgets.matchWidth(Widgets.dp(context, 8)))
+        step.root.setPadding(0, Widgets.dp(context, 12), 0, Widgets.dp(context, 8))
+        card.addView(step.root, Widgets.matchWidth(0))
+        val lights = if (!spec.binary) {
+            LevelLights(context).apply {
+                onPick = { picked ->
+                    if (!binding) {
+                        val slot = snapshot?.session?.activeDriver ?: 1
+                        onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(level = picked) } }
+                    }
+                }
+            }
+        } else {
+            null
+        }
+        if (lights != null) {
+            val levelRow = Widgets.h(context)
+            levelRow.addView(TextView(context).apply {
+                text = context.getString(R.string.level)
+                textSize = 15f
+                setTextColor(palette.secondaryText)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            levelRow.addView(lights)
+            card.addView(levelRow, Widgets.matchWidth(Widgets.dp(context, 8)).apply {
+                topMargin = Widgets.dp(context, 8)
+            })
+        }
         val off = stepper(
             context.getString(R.string.run_for),
             3,
@@ -585,37 +615,12 @@ class AutomatizatorUi(
         }
         card.addView(off.root, Widgets.matchWidth(Widgets.dp(context, 4)))
         card.addView(this.hint(context.getString(R.string.run_for_hint)))
-        val levels = mutableListOf<Button>()
-        if (!spec.binary) {
-            val levelRow = Widgets.h(context)
-            levelRow.addView(TextView(context).apply {
-                text = context.getString(R.string.level)
-                textSize = 14f
-                setTextColor(palette.secondaryText)
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            (1..3).forEach { level ->
-                val button = Button(context).apply {
-                    text = level.toString()
-                    Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
-                    setOnClickListener {
-                        if (binding) return@setOnClickListener
-                        val slot = snapshot?.session?.activeDriver ?: 1
-                        onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(level = level) } }
-                    }
-                }
-                levels += button
-                levelRow.addView(button, LinearLayout.LayoutParams(Widgets.dp(context, 56), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    marginStart = Widgets.dp(context, 8)
-                })
-            }
-            card.addView(levelRow)
-        }
         toggle.setOnCheckedChangeListener { _, checked ->
             if (binding) return@setOnCheckedChangeListener
             val slot = snapshot?.session?.activeDriver ?: 1
             onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(enabled = checked) } }
         }
-        return RuleWidgets(card, toggle, step.value, off.value, levels)
+        return RuleWidgets(card, toggle, step.value, off.value, lights)
     }
 
     private fun driverChrome(): DriverChrome {
@@ -783,6 +788,7 @@ class AutomatizatorUi(
         Button(activity).apply {
             text = label
             Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+            Widgets.lightWhilePressed(this, palette)
             minimumWidth = Widgets.dp(context, 48)
             setOnClickListener { click() }
         }
@@ -867,7 +873,7 @@ class AutomatizatorUi(
         val toggle: Switch,
         val threshold: TextView,
         val offAfter: TextView,
-        val levels: List<Button>,
+        val levels: LevelLights?,
     ) {
         fun bind(rule: Rule) {
             toggle.isChecked = rule.enabled
@@ -877,14 +883,7 @@ class AutomatizatorUi(
             } else {
                 offAfter.context.getString(R.string.minutes, rule.offAfterMin)
             }
-            levels.forEachIndexed { index, button ->
-                val selected = rule.level == index + 1
-                Widgets.stylePillButton(
-                    button,
-                    if (selected) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
-                    AppPalette.DARK,
-                )
-            }
+            levels?.level = rule.level
         }
     }
 
@@ -935,7 +934,6 @@ class AutomatizatorUi(
         val bar: View,
         val icon: ImageView,
         val title: TextView,
-        val tintIcon: Boolean,
     ) {
         fun paint(selected: Boolean, palette: AppPalette) {
             val density = root.resources.displayMetrics.density
@@ -949,7 +947,13 @@ class AutomatizatorUi(
                 cornerRadius = 2f * density
             }
             val tint = if (selected) palette.accent else palette.primaryText
-            icon.imageTintList = if (tintIcon) ColorStateList.valueOf(tint) else null
+            val layers = icon.drawable as? LayerDrawable
+            if (layers != null) {
+                icon.imageTintList = null
+                layers.getDrawable(0).setTint(tint)
+            } else {
+                icon.imageTintList = ColorStateList.valueOf(tint)
+            }
             title.setTextColor(tint)
         }
     }
