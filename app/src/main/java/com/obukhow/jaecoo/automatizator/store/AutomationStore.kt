@@ -1,6 +1,8 @@
 package com.obukhow.jaecoo.automatizator.store
 
 import android.content.Context
+import com.obukhow.jaecoo.automatizator.engine.RunEntry
+import com.obukhow.jaecoo.automatizator.engine.RunLog
 import com.obukhow.jaecoo.automatizator.model.ClimateStart
 import com.obukhow.jaecoo.automatizator.model.LaunchApps
 import com.obukhow.jaecoo.automatizator.model.DriverProfile
@@ -104,6 +106,12 @@ class AutomationStore(context: Context) {
             }
         }
         editor.commit()
+    }
+
+    fun loadRuns(): List<RunEntry> = RunLog.decode(prefs.getString("run_log", "") ?: "")
+
+    fun saveRuns(entries: List<RunEntry>) {
+        prefs.edit().putString("run_log", RunLog.encode(entries)).commit()
     }
 
     fun loadSession(): SessionState {

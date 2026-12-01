@@ -9,6 +9,8 @@ import com.obukhow.jaecoo.automatizator.car.VehicleSnapshot
 import com.obukhow.jaecoo.automatizator.engine.BlockReason
 import com.obukhow.jaecoo.automatizator.engine.ClimateEngine
 import com.obukhow.jaecoo.automatizator.engine.LowSpeedEngine
+import com.obukhow.jaecoo.automatizator.engine.RunEntry
+import com.obukhow.jaecoo.automatizator.engine.RunLog
 import com.obukhow.jaecoo.automatizator.engine.LowSpeedMemory
 import com.obukhow.jaecoo.automatizator.engine.World
 import com.obukhow.jaecoo.automatizator.model.DriverProfile
@@ -47,6 +49,7 @@ class AutomationController(context: Context) {
 
     private var settings: Settings = store.loadSettings()
     private var session: SessionState = store.loadSession()
+    private var runs: List<RunEntry> = store.loadRuns()
     private var outsideC: Int? = null
     private var online: Boolean = false
     private var status: RunStatus = RunStatus.OFFLINE
@@ -54,6 +57,8 @@ class AutomationController(context: Context) {
     private var aroundViewWasShowing = false
 
     var listener: ((Snapshot) -> Unit)? = null
+
+    fun runs(): List<RunEntry> = runs
 
     fun start() {
         executor.execute {
@@ -165,7 +170,12 @@ class AutomationController(context: Context) {
 
         val now = System.currentTimeMillis()
         val knownIgnition = knownIgnition(reading)
+        val wasLatched = session.engineLatched
         session = updateLatch(session, knownIgnition, now)
+        if (!wasLatched && session.engineLatched) {
+            remember(RunLog.begin(runs, now, reading.outsideC))
+        }
+        if (session.engineLatched) remember(RunLog.noteTemp(runs, reading.outsideC))
 
         val followCar = System.currentTimeMillis() >= ignoreCarSlotUntil
         val slot = ClimateEngine.profileSlot(
@@ -192,13 +202,20 @@ class AutomationController(context: Context) {
         )
         session = session.copy(pendingDriver = suggestion)
 
-        session = applyLowSpeed(reading.online, knownIgnition, reading.speedKmh)
+        val speed = applyLowSpeed(reading.online, knownIgnition, reading.speedKmh)
+        session = speed.session
+        if (speed.sensors) noteTrip(RunLog.SENSORS)
+        if (speed.camera) noteTrip(RunLog.CAMERA)
 
         val profile = profile(settings, session.activeDriver)
         val world = world(now, knownIgnition, reading)
         val plan = ClimateEngine.plan(profile.rules, settings.gates, world)
         val tripOpen = ClimateEngine.plan(emptyList(), settings.gates, world).block == BlockReason.NONE
+        val beforeExtras = session
         if (reading.online && tripOpen) session = applyTripExtras()
+        if (!beforeExtras.climateStartApplied && session.climateStartApplied) noteTrip(RunLog.CLIMATE)
+        if (!beforeExtras.panoramaOpened && session.panoramaOpened) noteTrip(RunLog.PANORAMA)
+        if (!beforeExtras.appsLaunched && session.appsLaunched) noteTrip(RunLog.APPS)
         if (reading.online && (force || plan.actions.isNotEmpty())) {
             plan.actions.forEach { action -> vehicle.apply(action.id, action.level) }
             if (plan.actions.isNotEmpty()) {
@@ -208,6 +225,7 @@ class AutomationController(context: Context) {
                     applied = session.applied + plan.actions.map { it.id },
                     appliedAt = started,
                 )
+                plan.actions.forEach { action -> noteTrip(RunLog.rule(action.id, action.level)) }
             }
         }
         val due = ClimateEngine.dueOff(profile.rules, session.appliedAt, session.released, now)
@@ -246,17 +264,24 @@ class AutomationController(context: Context) {
         }
     }
 
-    private fun applyLowSpeed(online: Boolean, ignition: Boolean?, speedKmh: Int?): SessionState {
+    private fun applyLowSpeed(online: Boolean, ignition: Boolean?, speedKmh: Int?): SpeedOutcome {
         if (ignition == false) {
             aroundViewWasShowing = false
-            return session.copy(cameraArmed = false, sensorArmed = false, cameraOpen = false)
+            return SpeedOutcome(
+                session.copy(cameraArmed = false, sensorArmed = false, cameraOpen = false),
+                sensors = false,
+                camera = false,
+            )
         }
         val showing = if (online) vehicle.aroundViewShowing() else null
+        var sensors = false
+        var camera = false
         if (online && settings.sensorsWithCamera && showing == true && !aroundViewWasShowing) {
             vehicle.enableParkingSensors()
+            sensors = true
         }
         if (showing != null) aroundViewWasShowing = showing
-        if (speedKmh == null) return session
+        if (speedKmh == null) return SpeedOutcome(session, sensors, camera)
         val step = LowSpeedEngine.step(
             settings.sensors,
             settings.camera,
@@ -264,14 +289,35 @@ class AutomationController(context: Context) {
             LowSpeedMemory(session.cameraArmed, session.sensorArmed, session.cameraOpen || showing == true),
         )
         if (online) {
-            if (step.action.openCamera) vehicle.openAroundView()
-            if (step.action.enableSensors) vehicle.enableParkingSensors()
+            if (step.action.openCamera) {
+                vehicle.openAroundView()
+                camera = true
+            }
+            if (step.action.enableSensors) {
+                vehicle.enableParkingSensors()
+                sensors = true
+            }
         }
-        return session.copy(
-            cameraArmed = step.memory.cameraArmed,
-            sensorArmed = step.memory.sensorArmed,
-            cameraOpen = step.memory.cameraOpen,
+        return SpeedOutcome(
+            session.copy(
+                cameraArmed = step.memory.cameraArmed,
+                sensorArmed = step.memory.sensorArmed,
+                cameraOpen = step.memory.cameraOpen,
+            ),
+            sensors,
+            camera,
         )
+    }
+
+    private fun remember(next: List<RunEntry>) {
+        if (next == runs) return
+        runs = next
+        store.saveRuns(next)
+    }
+
+    private fun noteTrip(token: String) {
+        if (!session.engineLatched) return
+        remember(RunLog.note(runs, token))
     }
 
     private fun knownIgnition(reading: VehicleSnapshot): Boolean? {
@@ -341,6 +387,12 @@ class AutomationController(context: Context) {
         val callback = listener
         main.post { callback?.invoke(snap) }
     }
+
+    private class SpeedOutcome(
+        val session: SessionState,
+        val sensors: Boolean,
+        val camera: Boolean,
+    )
 
     companion object {
         fun profile(settings: Settings, slot: Int): DriverProfile =

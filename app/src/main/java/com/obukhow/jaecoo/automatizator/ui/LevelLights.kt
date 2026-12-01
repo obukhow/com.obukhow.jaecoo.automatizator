@@ -80,8 +80,8 @@ class LevelLights(context: Context) : View(context) {
 
     private fun drawCutout(canvas: Canvas, rect: RectF, lit: Boolean, number: String) {
         if (lit) {
-            glow.color = AppPalette.DARK.accent
-            glow.alpha = 70
+            glow.color = Color.rgb(166, 200, 255)
+            glow.alpha = 40
             glow.maskFilter = BlurMaskFilter(dp(8f), BlurMaskFilter.Blur.NORMAL)
             canvas.drawRoundRect(rect, radius, radius, glow)
             glow.maskFilter = null
@@ -109,7 +109,7 @@ class LevelLights(context: Context) : View(context) {
         canvas.drawRoundRect(rect, radius, radius, fill)
         fill.shader = null
         rim.strokeWidth = dp(if (lit) 2f else 1f)
-        rim.color = if (lit) Color.argb(115, 18, 32, 58) else Color.argb(140, 0, 0, 0)
+        rim.color = if (lit) Color.argb(13, 18, 32, 58) else Color.argb(140, 0, 0, 0)
         val inset = rim.strokeWidth / 2f
         canvas.drawRoundRect(
             rect.left + inset,

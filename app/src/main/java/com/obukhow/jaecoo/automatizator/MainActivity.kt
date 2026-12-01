@@ -30,6 +30,7 @@ class MainActivity : AppCompatActivity() {
             onApplyNow = { controller.applyNow() },
             onConfirm = { controller.confirmPending() },
             onDismiss = { controller.dismissPending() },
+            logs = { controller.runs() },
         )
         setContentView(ui.root)
         controller.listener = onSnapshot

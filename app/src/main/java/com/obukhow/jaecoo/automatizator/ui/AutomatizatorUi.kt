@@ -1,9 +1,11 @@
 package com.obukhow.jaecoo.automatizator.ui
 
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.net.Uri
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -14,11 +16,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.obukhow.jaecoo.automatizator.AutomationController
 import com.obukhow.jaecoo.automatizator.R
 import com.obukhow.jaecoo.automatizator.RunStatus
 import com.obukhow.jaecoo.automatizator.Snapshot
+import com.obukhow.jaecoo.automatizator.engine.RunEntry
+import com.obukhow.jaecoo.automatizator.engine.RunLog
 import com.obukhow.jaecoo.automatizator.model.ClimateStart
 import com.obukhow.jaecoo.automatizator.model.Compare
 import com.obukhow.jaecoo.automatizator.model.LaunchApps
@@ -28,6 +33,9 @@ import com.obukhow.jaecoo.automatizator.model.RuleCatalog
 import com.obukhow.jaecoo.automatizator.model.RuleId
 import com.obukhow.jaecoo.automatizator.model.Settings
 import com.obukhow.jaecoo.automatizator.ui.theme.AppPalette
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
 
 class AutomatizatorUi(
     private val activity: AppCompatActivity,
@@ -38,6 +46,7 @@ class AutomatizatorUi(
     private val onApplyNow: () -> Unit,
     private val onConfirm: () -> Unit,
     private val onDismiss: () -> Unit,
+    private val logs: () -> List<RunEntry>,
 ) {
     private val palette = AppPalette.DARK
     private val rules = linkedMapOf<RuleId, RuleWidgets>()
@@ -119,6 +128,7 @@ class AutomatizatorUi(
         pages[SettingsTab.PANORAMA] = scroll(panoramaPage())
         pages[SettingsTab.PARKING] = scroll(parkingPage())
         pages[SettingsTab.APPS] = scroll(appsPage())
+        pages[SettingsTab.ABOUT] = scroll(aboutPage())
 
         val content = columnPage()
         pages.values.forEach { page ->
@@ -465,6 +475,138 @@ class AutomatizatorUi(
         card.addView(step.root, Widgets.matchWidth(Widgets.dp(context, 8)))
         card.addView(hint(context.getString(explanation)))
         return SpeedWidgets(card, row.second, step.value)
+    }
+
+    private fun aboutPage(): LinearLayout {
+        val context = activity
+        val column = columnPage()
+        val about = Widgets.card(context, palette)
+        about.addView(Widgets.sectionTitle(context, context.getString(R.string.tab_about), palette))
+        about.addView(TextView(context).apply {
+            text = context.getString(R.string.about_body)
+            textSize = 15f
+            setTextColor(palette.secondaryText)
+            setLineSpacing(0f, 1.25f)
+        })
+        val version = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty()
+        about.addView(TextView(context).apply {
+            text = context.getString(R.string.about_version, version)
+            textSize = 16f
+            setTextColor(palette.primaryText)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(0, Widgets.dp(context, 12), 0, Widgets.dp(context, 12))
+        })
+        val site = Button(context).apply {
+            text = context.getString(R.string.about_site)
+            Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+            setOnClickListener { openSite() }
+        }
+        about.addView(site, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ))
+        val showLogs = Button(context).apply {
+            text = context.getString(R.string.show_logs)
+            Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+            setOnClickListener { showLogs() }
+        }
+        about.addView(showLogs, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = Widgets.dp(context, 10) })
+        column.addView(about, Widgets.matchWidth(Widgets.dp(context, 12)))
+
+        val thanks = Widgets.card(context, palette)
+        thanks.addView(Widgets.sectionTitle(context, context.getString(R.string.thanks_title), palette))
+        thanks.addView(hint(context.getString(R.string.thanks_hint)))
+        val qr = ImageView(context).apply {
+            setImageResource(R.drawable.qr_thanks)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = context.getString(R.string.thanks_title)
+            background = GradientDrawable().apply {
+                setColor(android.graphics.Color.WHITE)
+                cornerRadius = 12f * resources.displayMetrics.density
+            }
+            val pad = Widgets.dp(context, 10)
+            setPadding(pad, pad, pad, pad)
+        }
+        thanks.addView(qr, LinearLayout.LayoutParams(Widgets.dp(context, 196), Widgets.dp(context, 196)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = Widgets.dp(context, 8)
+        })
+        column.addView(thanks)
+        return column
+    }
+
+    private fun openSite() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SITE))
+        runCatching { activity.startActivity(intent) }
+    }
+
+    private fun showLogs() {
+        val context = activity
+        val entries = logs()
+        val message = if (entries.isEmpty()) {
+            context.getString(R.string.log_empty)
+        } else {
+            entries.joinToString("\n\n") { formatRun(it) }
+        }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.logs_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.log_close, null)
+            .show()
+    }
+
+    private fun formatRun(entry: RunEntry): String {
+        val context = activity
+        val whenText = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault())
+            .format(Date(entry.startedAt))
+        val temp = entry.outsideC?.let { context.getString(R.string.log_temp, it) }
+            ?: context.getString(R.string.log_temp_unknown)
+        val names = entry.events.mapNotNull { logName(it) }
+        val what = if (names.isEmpty()) {
+            context.getString(R.string.log_none)
+        } else {
+            names.joinToString(", ").replaceFirstChar { char ->
+                if (char.isLowerCase()) char.titlecase(Locale.getDefault()) else char.toString()
+            }
+        }
+        return "$whenText\n$temp\n$what"
+    }
+
+    private fun logName(token: String): String? {
+        val context = activity
+        val plain = when (token) {
+            RunLog.CLIMATE -> R.string.log_climate
+            RunLog.PANORAMA -> R.string.log_panorama
+            RunLog.APPS -> R.string.log_apps
+            RunLog.SENSORS -> R.string.log_sensors
+            RunLog.CAMERA -> R.string.log_camera
+            else -> null
+        }
+        if (plain != null) return context.getString(plain)
+        val parts = token.split(":", limit = 2)
+        val id = runCatching { RuleId.valueOf(parts[0]) }.getOrNull() ?: return null
+        val level = parts.getOrNull(1)?.toIntOrNull() ?: return null
+        val label = context.getString(logLabel(id))
+        return if (RuleCatalog.def(id).binary) label else context.getString(R.string.log_with_level, label, level)
+    }
+
+    private fun logLabel(id: RuleId): Int = when (id) {
+        RuleId.DRIVER_HEAT -> R.string.log_driver_heat
+        RuleId.PASSENGER_HEAT -> R.string.log_passenger_heat
+        RuleId.REAR_LEFT_HEAT -> R.string.log_rear_left_heat
+        RuleId.REAR_RIGHT_HEAT -> R.string.log_rear_right_heat
+        RuleId.DRIVER_VENT -> R.string.log_driver_vent
+        RuleId.PASSENGER_VENT -> R.string.log_passenger_vent
+        RuleId.WHEEL -> R.string.log_wheel
+        RuleId.WINDSHIELD -> R.string.log_windshield
+        RuleId.WINDSHIELD_BLOW -> R.string.log_windshield_blow
+        RuleId.REAR_DEFROST -> R.string.log_rear_defrost
+        RuleId.RECIRC -> R.string.log_recirc
     }
 
     private fun panoramaPage(): LinearLayout {
@@ -852,8 +994,6 @@ class AutomatizatorUi(
     }
 
     private fun noteOf(id: RuleId): Int? = when (id) {
-        RuleId.WINDSHIELD -> R.string.rule_windshield_hint
-        RuleId.WINDSHIELD_BLOW -> R.string.rule_windshield_blow_hint
         RuleId.RECIRC -> R.string.rule_recirc_hint
         else -> null
     }
@@ -968,4 +1108,7 @@ private enum class SettingsTab(val title: Int, val icon: Int) {
     PANORAMA(R.string.tab_panorama, R.drawable.ic_tab_panorama),
     PARKING(R.string.tab_parking, R.drawable.ic_tab_parking),
     APPS(R.string.tab_apps, R.drawable.ic_tab_apps),
+    ABOUT(R.string.tab_about, R.drawable.ic_tab_about),
 }
+
+private const val SITE = "https://jeplay.ru/automatizator.html"
