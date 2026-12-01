@@ -40,10 +40,19 @@ class RunLogTest {
     @Test
     fun encodedLogRoundTrips() {
         val entries = RunLog.note(
-            RunLog.begin(emptyList(), 1_700_000_000_000L, null),
+            RunLog.begin(emptyList(), 1_700_000_000_000L, null, "Денис"),
             RunLog.CLIMATE,
         )
         val decoded = RunLog.decode(RunLog.encode(entries))
         assertEquals(entries, decoded)
+        assertEquals("Денис", decoded.first().driver)
+    }
+
+    @Test
+    fun olderLogWithoutADriverStillReads() {
+        val decoded = RunLog.decode("10|-3|CLIMATE")
+        assertEquals("", decoded.first().driver)
+        assertEquals(-3, decoded.first().outsideC)
+        assertEquals(listOf("CLIMATE"), decoded.first().events)
     }
 }

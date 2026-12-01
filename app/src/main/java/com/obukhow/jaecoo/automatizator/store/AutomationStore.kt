@@ -19,32 +19,7 @@ class AutomationStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun loadSettings(): Settings {
-        val defaults = DriverProfiles.defaults()
-        val drivers = defaults.map { fallback ->
-            DriverProfile(
-                slot = fallback.slot,
-                name = prefs.getString(key(fallback.slot, "name"), fallback.name) ?: fallback.name,
-                bluetoothName = prefs.getString(key(fallback.slot, "bt"), "") ?: "",
-                rules = RuleCatalog.all.map { spec ->
-                    val id = spec.id.name
-                    val onKey = key(fallback.slot, "${id}_on")
-                    val enabled = if (prefs.contains(onKey)) {
-                        prefs.getBoolean(onKey, spec.defaultEnabled)
-                    } else if (spec.id == RuleId.RECIRC) {
-                        prefs.getBoolean("cl_recirc", spec.defaultEnabled)
-                    } else {
-                        spec.defaultEnabled
-                    }
-                    Rule(
-                        id = spec.id,
-                        enabled = enabled,
-                        thresholdC = prefs.getInt(key(fallback.slot, "${id}_t"), spec.defaultThreshold),
-                        level = prefs.getInt(key(fallback.slot, "${id}_l"), spec.defaultLevel).coerceIn(1, 3),
-                        offAfterMin = prefs.getInt(key(fallback.slot, "${id}_off"), 3).coerceIn(0, 60),
-                    )
-                },
-            )
-        }
+        val drivers = driverSlots().map { readDriver(it) }.ifEmpty { DriverProfiles.one() }
         return Settings(
             gates = Gates(
                 useOutdoorTemp = prefs.getBoolean("use_temp", true),
@@ -52,8 +27,6 @@ class AutomationStore(context: Context) {
                 cooldownMin = prefs.getInt("cooldown", 0).coerceIn(0, 180),
                 cutoffMin = prefs.getInt("cutoff", 0).coerceIn(0, 180),
             ),
-            forceDriverOne = prefs.getBoolean("force_one", false),
-            bluetoothSelect = prefs.getBoolean("bt_select", false),
             sensors = speedRule("sensors", 10, sensors = true),
             camera = speedRule("camera", 15, sensors = false),
             sensorsWithCamera = prefs.getBoolean("sensors_with_camera", true),
@@ -78,8 +51,6 @@ class AutomationStore(context: Context) {
         editor.putBoolean("remote_start", settings.gates.allowRemoteStart)
         editor.putInt("cooldown", settings.gates.cooldownMin.coerceIn(0, 180))
         editor.putInt("cutoff", settings.gates.cutoffMin.coerceIn(0, 180))
-        editor.putBoolean("force_one", settings.forceDriverOne)
-        editor.putBoolean("bt_select", settings.bluetoothSelect)
         editor.putBoolean("sensors_on", settings.sensors.enabled)
         editor.putInt("sensors_kmh", SpeedRule.speed(settings.sensors.belowKmh))
         editor.putBoolean("camera_on", settings.camera.enabled)
@@ -94,6 +65,9 @@ class AutomationStore(context: Context) {
         editor.putBoolean("cl_recirc", settings.climateStart.recirculation)
         editor.putBoolean("panorama", settings.openPanorama)
         editor.putStringSet("launch_apps", settings.launchPackages.toSet())
+        val kept = settings.drivers.map { it.slot }.toSet()
+        editor.putString("driver_slots", kept.sorted().joinToString(","))
+        (1..DriverProfiles.MAX).filter { it !in kept }.forEach { forgetDriver(editor, it) }
         settings.drivers.forEach { driver ->
             editor.putString(key(driver.slot, "name"), driver.name)
             editor.putString(key(driver.slot, "bt"), driver.bluetoothName)
@@ -106,6 +80,57 @@ class AutomationStore(context: Context) {
             }
         }
         editor.commit()
+    }
+
+    private fun driverSlots(): List<Int> {
+        val listed = prefs.getString("driver_slots", null)
+        if (listed != null) {
+            return listed.split(",").mapNotNull { it.toIntOrNull() }.filter { it in 1..DriverProfiles.MAX }.distinct().sorted()
+        }
+        val extra = (2..DriverProfiles.MAX).filter { slot ->
+            val name = prefs.getString(key(slot, "name"), null)
+            val bluetooth = prefs.getString(key(slot, "bt"), "").orEmpty()
+            (name != null && name != "Водитель $slot") || bluetooth.isNotBlank()
+        }
+        return listOf(1) + extra
+    }
+
+    private fun readDriver(slot: Int): DriverProfile {
+        return DriverProfile(
+            slot = slot,
+            name = prefs.getString(key(slot, "name"), "Водитель $slot") ?: "Водитель $slot",
+            bluetoothName = prefs.getString(key(slot, "bt"), "") ?: "",
+            rules = RuleCatalog.all.map { spec ->
+                val id = spec.id.name
+                val onKey = key(slot, "${id}_on")
+                val enabled = if (prefs.contains(onKey)) {
+                    prefs.getBoolean(onKey, spec.defaultEnabled)
+                } else if (slot == 1 && spec.id == RuleId.RECIRC) {
+                    prefs.getBoolean("cl_recirc", spec.defaultEnabled)
+                } else {
+                    spec.defaultEnabled
+                }
+                Rule(
+                    id = spec.id,
+                    enabled = enabled,
+                    thresholdC = prefs.getInt(key(slot, "${id}_t"), spec.defaultThreshold),
+                    level = prefs.getInt(key(slot, "${id}_l"), spec.defaultLevel).coerceIn(1, 3),
+                    offAfterMin = prefs.getInt(key(slot, "${id}_off"), 3).coerceIn(0, 60),
+                )
+            },
+        )
+    }
+
+    private fun forgetDriver(editor: android.content.SharedPreferences.Editor, slot: Int) {
+        editor.remove(key(slot, "name"))
+        editor.remove(key(slot, "bt"))
+        RuleCatalog.all.forEach { spec ->
+            val id = spec.id.name
+            editor.remove(key(slot, "${id}_on"))
+            editor.remove(key(slot, "${id}_t"))
+            editor.remove(key(slot, "${id}_l"))
+            editor.remove(key(slot, "${id}_off"))
+        }
     }
 
     fun loadRuns(): List<RunEntry> = RunLog.decode(prefs.getString("run_log", "") ?: "")

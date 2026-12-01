@@ -109,20 +109,18 @@ class ClimateEngineTest {
     }
 
     @Test
-    fun driverOneOverrideAndBluetoothSuggestion() {
-        assertEquals(1, ClimateEngine.profileSlot(forceDriverOne = true, carSlot = 3, saved = 2))
-        assertEquals(3, ClimateEngine.profileSlot(forceDriverOne = false, carSlot = 3, saved = 1))
-        assertEquals(2, ClimateEngine.profileSlot(forceDriverOne = false, carSlot = null, saved = 2))
+    fun knownDriverAndBluetoothMatch() {
+        assertEquals(1, ClimateEngine.profileSlot(carSlot = 3, saved = 1, known = setOf(1)))
+        assertEquals(2, ClimateEngine.profileSlot(carSlot = 2, saved = 1, known = setOf(1, 2)))
+        assertEquals(1, ClimateEngine.profileSlot(carSlot = null, saved = 1, known = setOf(1, 2)))
 
         val drivers = listOf(
             DriverProfile(1, "A", "Phone A", emptyList()),
             DriverProfile(2, "B", "Phone B", emptyList()),
-            DriverProfile(3, "C", "", emptyList()),
         )
-        assertEquals(2, ClimateEngine.suggestDriver(true, "phone b", drivers, 1, ""))
-        assertEquals(0, ClimateEngine.suggestDriver(true, "phone b", drivers, 2, ""))
-        assertEquals(0, ClimateEngine.suggestDriver(true, "phone b", drivers, 1, "Phone B"))
-        assertEquals(0, ClimateEngine.suggestDriver(false, "phone b", drivers, 1, ""))
+        assertEquals(2, ClimateEngine.matchedDriver("phone b", drivers, ""))
+        assertEquals(0, ClimateEngine.matchedDriver("phone b", drivers, "Phone B"))
+        assertEquals(0, ClimateEngine.matchedDriver("Pixel", drivers, ""))
     }
 
     @Test

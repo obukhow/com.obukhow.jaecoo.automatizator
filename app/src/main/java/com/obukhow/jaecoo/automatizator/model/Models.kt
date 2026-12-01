@@ -71,15 +71,13 @@ data class SpeedRule(
 
 data class Settings(
     val gates: Gates = Gates(),
-    val forceDriverOne: Boolean = false,
-    val bluetoothSelect: Boolean = false,
     val sensors: SpeedRule = SpeedRule(belowKmh = 10),
     val camera: SpeedRule = SpeedRule(belowKmh = 15),
     val sensorsWithCamera: Boolean = true,
     val climateStart: ClimateStart = ClimateStart(),
     val openPanorama: Boolean = false,
     val launchPackages: List<String> = emptyList(),
-    val drivers: List<DriverProfile> = DriverProfiles.defaults(),
+    val drivers: List<DriverProfile> = DriverProfiles.one(),
 )
 
 object LaunchApps {
@@ -109,14 +107,16 @@ data class SessionState(
 )
 
 object DriverProfiles {
-    fun defaults(): List<DriverProfile> = (1..3).map { slot ->
-        DriverProfile(
-            slot = slot,
-            name = "Водитель $slot",
-            bluetoothName = "",
-            rules = RuleCatalog.defaultRules(),
-        )
-    }
+    const val MAX = 3
+
+    fun one(): List<DriverProfile> = listOf(fresh(1))
+
+    fun fresh(slot: Int): DriverProfile = DriverProfile(
+        slot = slot,
+        name = "Водитель $slot",
+        bluetoothName = "",
+        rules = RuleCatalog.defaultRules(),
+    )
 }
 
 object RuleCatalog {

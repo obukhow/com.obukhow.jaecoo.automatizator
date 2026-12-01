@@ -28,8 +28,9 @@ class MainActivity : AppCompatActivity() {
             onSaveSeats = { controller.saveSeats(it) },
             onBluetooth = { pickBluetooth(it) },
             onApplyNow = { controller.applyNow() },
-            onConfirm = { controller.confirmPending() },
-            onDismiss = { controller.dismissPending() },
+            onAddDriver = { controller.addDriver() },
+            onDeleteDriver = { controller.deleteDriver(it) },
+            onRenameDriver = { slot, name -> controller.renameDriver(slot, name) },
             logs = { controller.runs() },
         )
         setContentView(ui.root)

@@ -14,6 +14,7 @@ import com.obukhow.jaecoo.automatizator.engine.RunLog
 import com.obukhow.jaecoo.automatizator.engine.LowSpeedMemory
 import com.obukhow.jaecoo.automatizator.engine.World
 import com.obukhow.jaecoo.automatizator.model.DriverProfile
+import com.obukhow.jaecoo.automatizator.model.DriverProfiles
 import com.obukhow.jaecoo.automatizator.model.LaunchApps
 import com.obukhow.jaecoo.automatizator.model.Rule
 import com.obukhow.jaecoo.automatizator.model.RuleId
@@ -105,23 +106,17 @@ class AutomationController(context: Context) {
     }
 
     fun selectDriver(slot: Int) {
-        if (slot !in 1..3) return
         executor.execute {
+            if (settings.drivers.none { it.slot == slot }) return@execute
             ignoreCarSlotUntil = System.currentTimeMillis() + 8_000L
-            session = session.copy(activeDriver = slot, applied = emptySet(), pendingDriver = 0)
-            store.saveSession(session)
-            vehicle.allOff()
-            if (!settings.forceDriverOne) vehicle.recallDriver(slot)
-            evaluate(force = true)
-        }
-    }
-
-    fun confirmPending() {
-        executor.execute {
-            val slot = session.pendingDriver
-            if (slot !in 1..3) return@execute
-            ignoreCarSlotUntil = System.currentTimeMillis() + 8_000L
-            session = session.copy(activeDriver = slot, applied = emptySet(), pendingDriver = 0)
+            session = session.copy(
+                activeDriver = slot,
+                applied = emptySet(),
+                appliedAt = emptyMap(),
+                released = emptySet(),
+                pendingDriver = 0,
+                dismissedBluetooth = session.connectedBluetooth,
+            )
             store.saveSession(session)
             vehicle.allOff()
             vehicle.recallDriver(slot)
@@ -129,20 +124,59 @@ class AutomationController(context: Context) {
         }
     }
 
-    fun dismissPending() {
+    fun addDriver() {
         executor.execute {
-            session = session.copy(
-                pendingDriver = 0,
-                dismissedBluetooth = session.connectedBluetooth,
+            val used = settings.drivers.map { it.slot }.toSet()
+            val slot = (1..DriverProfiles.MAX).firstOrNull { it !in used } ?: return@execute
+            settings = settings.copy(
+                drivers = (settings.drivers + DriverProfiles.fresh(slot)).sortedBy { it.slot },
             )
-            store.saveSession(session)
+            store.saveSettings(settings)
             dispatch()
         }
     }
 
+    fun renameDriver(slot: Int, name: String) {
+        val trimmed = name.trim().ifEmpty { "Водитель $slot" }
+        edit { current ->
+            current.copy(
+                drivers = current.drivers.map { driver ->
+                    if (driver.slot == slot) driver.copy(name = trimmed) else driver
+                },
+            )
+        }
+    }
+
+    fun deleteDriver(slot: Int) {
+        executor.execute {
+            if (settings.drivers.size <= 1) return@execute
+            val remaining = settings.drivers.filter { it.slot != slot }
+            if (remaining.size == settings.drivers.size) return@execute
+            settings = settings.copy(drivers = remaining)
+            store.saveSettings(settings)
+            if (session.activeDriver == slot) {
+                session = session.copy(
+                    activeDriver = remaining.first().slot,
+                    applied = emptySet(),
+                    appliedAt = emptyMap(),
+                    released = emptySet(),
+                    pendingDriver = 0,
+                )
+                store.saveSession(session)
+                vehicle.allOff()
+                vehicle.recallDriver(session.activeDriver)
+                evaluate(force = true)
+            } else {
+                dispatch()
+            }
+        }
+    }
+
     fun saveSeats(slot: Int) {
-        if (slot !in 1..3) return
-        executor.execute { vehicle.saveDriver(slot) }
+        executor.execute {
+            if (settings.drivers.none { it.slot == slot }) return@execute
+            vehicle.saveDriver(slot)
+        }
     }
 
     fun applyNow() {
@@ -172,35 +206,37 @@ class AutomationController(context: Context) {
         val knownIgnition = knownIgnition(reading)
         val wasLatched = session.engineLatched
         session = updateLatch(session, knownIgnition, now)
-        if (!wasLatched && session.engineLatched) {
-            remember(RunLog.begin(runs, now, reading.outsideC))
-        }
-        if (session.engineLatched) remember(RunLog.noteTemp(runs, reading.outsideC))
+        val justStarted = !wasLatched && session.engineLatched
 
+        val known = settings.drivers.map { it.slot }.toSet()
         val followCar = System.currentTimeMillis() >= ignoreCarSlotUntil
-        val slot = ClimateEngine.profileSlot(
-            settings.forceDriverOne,
+        val carPick = ClimateEngine.profileSlot(
             if (followCar) reading.driverSlot else null,
             session.activeDriver,
+            known,
         )
+        val matched = ClimateEngine.matchedDriver(
+            session.connectedBluetooth,
+            settings.drivers,
+            session.dismissedBluetooth,
+        )
+        val slot = if (matched != 0) matched else carPick
         if (slot != session.activeDriver) {
             if (reading.online) vehicle.allOff()
+            if (matched != 0 && reading.online) vehicle.recallDriver(slot)
             session = session.copy(
                 activeDriver = slot,
                 applied = emptySet(),
                 appliedAt = emptyMap(),
                 released = emptySet(),
+                pendingDriver = 0,
             )
         }
-
-        val suggestion = ClimateEngine.suggestDriver(
-            settings.bluetoothSelect,
-            session.connectedBluetooth,
-            settings.drivers,
-            session.activeDriver,
-            session.dismissedBluetooth,
-        )
-        session = session.copy(pendingDriver = suggestion)
+        if (justStarted) {
+            val driverName = profile(settings, session.activeDriver).name
+            remember(RunLog.begin(runs, now, reading.outsideC, driverName))
+        }
+        if (session.engineLatched) remember(RunLog.noteTemp(runs, reading.outsideC))
 
         val speed = applyLowSpeed(reading.online, knownIgnition, reading.speedKmh)
         session = speed.session

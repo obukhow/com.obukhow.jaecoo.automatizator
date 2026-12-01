@@ -52,6 +52,111 @@
       align-items: flex-start;
       gap: 16px;
     }
+    .driver-pick { position: relative; display: flex; align-items: center; gap: 8px; }
+    #driver-current { display: inline-flex; align-items: center; gap: 6px; }
+    #driver-current .chevron { width: 18px; height: 18px; }
+    .gear {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      border: 1px solid var(--outline);
+      background: var(--button);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .gear svg { width: 22px; height: 22px; }
+    .driver-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      min-width: 220px;
+      background: var(--surface);
+      border: 1px solid var(--outline);
+      border-radius: 12px;
+      padding: 6px;
+      z-index: 4;
+    }
+    .driver-menu button {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      color: var(--text);
+      border-radius: 8px;
+      min-height: 40px;
+      padding: 0 12px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .driver-menu button.on { color: var(--accent); }
+    .log-panel.driver-manager { width: min(760px, calc(100% - 48px)); }
+    .driver-split { display: flex; align-items: stretch; gap: 0; }
+    .driver-tabs {
+      width: 200px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 18px 0 8px;
+      position: relative;
+      z-index: 1;
+      flex: 0 0 auto;
+    }
+    .driver-tab {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      border-radius: 12px 0 0 12px;
+      min-height: 48px;
+      padding: 0 14px;
+      margin-right: 10px;
+      text-align: left;
+      font: inherit;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      position: relative;
+    }
+    .driver-tab.on {
+      margin-right: -1px;
+      background: var(--surface);
+      border-color: var(--outline);
+      border-right-color: var(--surface);
+      color: var(--accent);
+      z-index: 2;
+    }
+    .driver-tabs .pill { width: calc(100% - 10px); }
+    .driver-pane .pill { width: 100%; white-space: normal; line-height: 1.3; }
+    .driver-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+      min-height: 220px;
+      background: var(--surface);
+      border: 1px solid var(--outline);
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .driver-pane input {
+      width: 100%;
+      box-sizing: border-box;
+      background: var(--button);
+      border: 1px solid var(--outline);
+      border-radius: 12px;
+      color: var(--text);
+      font: inherit;
+      font-size: 18px;
+      font-weight: 600;
+      min-height: 48px;
+      padding: 0 12px;
+      outline: none;
+    }
     .grow { flex: 1; min-width: 0; }
     h1 {
       margin: 0;
@@ -231,6 +336,8 @@
     .log-sheet.hidden { display: none; }
     .log-panel {
       width: min(520px, calc(100% - 64px));
+      max-height: calc(100% - 48px);
+      overflow: auto;
       background: var(--surface);
       border: 1px solid var(--outline);
       border-radius: 16px;
@@ -250,6 +357,11 @@
           <h1>Автоматизатор</h1>
           <div class="meta" id="outside">За бортом −3°</div>
           <div class="meta ok" id="status">Включено в этой поездке</div>
+        </div>
+        <div class="driver-pick">
+          <button class="pill" id="driver-current" type="button"><span id="driver-name">Водитель 1</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10l5 5 5-5z"/></svg></button>
+          <div class="driver-menu hidden" id="driver-menu"></div>
+          <button class="gear" id="driver-gear" type="button" aria-label="Водители"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M11.5 2C10.95 2 10.5 2.45 10.5 3v1.14a8 8 0 0 0-3 1.24l-.8-.8a1 1 0 0 0-1.42 0l-.7.7a1 1 0 0 0 0 1.42l.8.8A8 8 0 0 0 4.14 10.5H3a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1h1.14a8 8 0 0 0 1.24 3l-.8.8a1 1 0 0 0 0 1.42l.7.7a1 1 0 0 0 1.42 0l.8-.8a8 8 0 0 0 3 1.24V21a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1.14a8 8 0 0 0 3-1.24l.8.8a1 1 0 0 0 1.42 0l.7-.7a1 1 0 0 0 0-1.42l-.8-.8a8 8 0 0 0 1.24-3H21a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1h-1.14a8 8 0 0 0-1.24-3l.8-.8a1 1 0 0 0 0-1.42l-.7-.7a1 1 0 0 0-1.42 0l-.8.8a8 8 0 0 0-3-1.24V3a1 1 0 0 0-1-1h-1zM12 15.5A3.5 3.5 0 1 0 12 8.5a3.5 3.5 0 0 0 0 7z"/></svg></button>
         </div>
         <button class="pill primary" id="apply">Применить сейчас</button>
       </div>
@@ -290,19 +402,6 @@
           </div>
           <div class="hint">Столько минут после запуска подогрев, вентиляция, руль и стёкла ещё могут включиться. Дальше они уже не включатся, даже если температура за бортом изменится. Уже включённое остаётся. Ноль — срока нет: сценарий включится, когда температура подойдёт, в любой момент поездки.</div>
         </div>
-        <div class="card">
-          <div class="section">Профили</div>
-          <div class="row"><div class="grow title">Водитель 1 для всех</div><button class="switch off" id="force-one" type="button" aria-pressed="false"></button></div>
-          <div class="row"><div class="grow title">Выбор водителя по Bluetooth</div><button class="switch" id="bt-select" type="button" aria-pressed="true"></button></div>
-        </div>
-        <div class="card banner" id="banner">
-          <div id="banner-text">Найден водитель «Водитель 2». Применить настройки?</div>
-          <div class="row">
-            <button class="pill primary" id="banner-apply" type="button">Применить</button>
-            <button class="pill" id="banner-dismiss" type="button">Не сейчас</button>
-          </div>
-        </div>
-        <div class="drivers" id="drivers"></div>
       </div>
       <div class="page hidden" id="page-climate">
         <div class="card">
@@ -382,7 +481,7 @@
         <div class="card">
           <div class="section">О программе</div>
           <p class="about">Включает подогревы, климат и парктроники по погоде и скорости, чтобы не нажимать одни и те же кнопки в начале каждой поездки.</p>
-          <div class="title">Версия 0.4.0</div>
+          <div class="title">Версия 0.5.0</div>
           <div class="row" style="gap:10px;margin-top:12px">
             <a class="pill" href="https://jeplay.ru/automatizator.html" target="_blank" rel="noreferrer">jeplay.ru</a>
             <button class="pill" id="show-logs" type="button">Показать логи</button>
@@ -397,16 +496,26 @@
         </div>
       </div>
     </div>
+    <div class="log-sheet hidden" id="driver-sheet">
+      <div class="log-panel driver-manager">
+        <div class="section">Водители</div>
+        <div class="driver-split">
+          <div class="driver-tabs" id="driver-tabs"></div>
+          <div class="driver-pane" id="driver-pane"></div>
+        </div>
+      </div>
+    </div>
     <div class="log-sheet hidden" id="log-sheet">
       <div class="log-panel">
         <div class="section">Логи</div>
-        <p class="log-entry"><strong>1 дек, 16:40</strong><span>За бортом −3°</span><span class="what">Подогрев водителя 2, подогрев пассажира 2, руль, нити лобового, заднее стекло</span></p>
-        <p class="log-entry"><strong>1 дек, 08:05</strong><span>За бортом 2°</span><span class="what">Ничего не включилось</span></p>
+        <p class="log-entry"><strong>1 дек, 16:40</strong><span>За бортом −3°</span><span>Водитель: Юра</span><span class="what">Подогрев водителя 2, подогрев пассажира 2, руль, нити лобового, заднее стекло</span></p>
+        <p class="log-entry"><strong>1 дек, 08:05</strong><span>За бортом 2°</span><span>Водитель: Марина</span><span class="what">Ничего не включилось</span></p>
         <button class="pill" id="log-close" type="button">Закрыть</button>
       </div>
     </div>
   </div>
   <script>
+    const en = new URLSearchParams(location.search).get("lang") === "en";
     const seats = [
       { id: "dh", title: "Подогрев сиденья водителя", below: true, on: true, t: 10, level: 2, off: 3 },
       { id: "ph", title: "Подогрев сиденья пассажира", below: true, on: true, t: 10, level: 2, off: 3 },
@@ -426,23 +535,55 @@
     const climateRules = [
       { id: "recirc", title: "Рециркуляция", below: true, on: false, t: 10, off: 3, note: "Помогает быстрее поднять температуру в салоне: забирает уже тёплый воздух изнутри, а не холодный с улицы." }
     ];
-    const drivers = [
-      { name: "Водитель 1", bt: "iPhone Анны", active: true },
-      { name: "Водитель 2", bt: "", active: false },
-      { name: "Водитель 3", bt: "Pixel", active: false }
+    let drivers = [
+      { slot: 1, name: "Юра", bt: "" },
+      { slot: 2, name: "Марина", bt: "" },
+      { slot: 3, name: "Миша", bt: "" }
     ];
+    let managing = 1;
     const limits = { cooldown: 0, cutoff: 0, temp: 22, fan: 3, sensors: 10, camera: 15 };
     let active = 1;
+    const packs = {};
+    if (en) {
+      const titles = {
+        "Подогрев сиденья водителя": "Driver seat heat",
+        "Подогрев сиденья пассажира": "Passenger seat heat",
+        "Подогрев заднего левого": "Rear left heat",
+        "Подогрев заднего правого": "Rear right heat",
+        "Вентиляция сиденья водителя": "Driver seat ventilation",
+        "Вентиляция сиденья пассажира": "Passenger seat ventilation",
+        "Подогрев руля": "Steering wheel heat",
+        "Обогрев нитями лобового стекла": "Heated windshield wires",
+        "Обдув лобового стекла": "Windshield airflow",
+        "Обогрев заднего стекла и зеркал": "Rear glass and mirror heat",
+        "Рециркуляция": "Recirculation"
+      };
+      [seats, wheel, glass, climateRules].forEach(list => list.forEach(rule => {
+        rule.title = titles[rule.title] || rule.title;
+        if (rule.note) rule.note = "Helps the cabin warm up faster: it keeps the air that is already warm inside instead of pulling in cold air from outside.";
+      }));
+      drivers = [
+        { slot: 1, name: "Mohammed", bt: "" },
+        { slot: 2, name: "Radzhesh", bt: "" },
+        { slot: 3, name: "John", bt: "" }
+      ];
+    }
 
     function el(html) {
       const wrap = document.createElement("div");
       wrap.innerHTML = html.trim();
       return wrap.firstElementChild;
     }
-    function minutes(v) { return v === 0 ? "0 мин — без ограничения" : v + " мин"; }
-    function runFor(v) { return v === 0 ? "0 мин — не выключать" : v + " мин"; }
+    function minutes(v) {
+      if (en) return v === 0 ? "0 min — no limit" : v + " min";
+      return v === 0 ? "0 мин — без ограничения" : v + " мин";
+    }
+    function runFor(v) {
+      if (en) return v === 0 ? "0 min — leave on" : v + " min";
+      return v === 0 ? "0 мин — не выключать" : v + " мин";
+    }
     function ruleCard(rule, binary) {
-      const levels = binary ? "" : `<div class="row level-row"><div class="grow">Уровень</div><div class="levels">` +
+      const levels = binary ? "" : `<div class="row level-row"><div class="grow">${en ? "Level" : "Уровень"}</div><div class="levels">` +
         [1, 2, 3].map(n => `<button class="level${n <= rule.level ? " on" : ""}" data-level="${rule.id}:${n}" type="button">${n}</button>`).join("") +
         `</div></div>`;
       const note = rule.note ? `<div class="hint">${rule.note}</div>` : "";
@@ -450,39 +591,68 @@
         <div class="row"><div class="grow title">${rule.title}</div><button class="switch${rule.on ? "" : " off"}" data-toggle="${rule.id}" type="button"></button></div>
         ${note}
         <div class="row temp">
-          <div class="grow">${rule.below ? "если ниже" : "если выше"}</div>
+          <div class="grow">${rule.below ? (en ? "if below" : "если ниже") : (en ? "if above" : "если выше")}</div>
           <button class="step" data-temp="${rule.id}" data-dir="-1" type="button">–</button>
           <div class="value" id="t-${rule.id}">${rule.t}°</div>
           <button class="step" data-temp="${rule.id}" data-dir="1" type="button">+</button>
         </div>
         ${levels}
         <div class="row">
-          <div class="grow">Выключать через</div>
+          <div class="grow">${en ? "Turn off after" : "Выключать через"}</div>
           <button class="step" data-off="${rule.id}" data-dir="-1" type="button">–</button>
           <div class="value" id="off-${rule.id}">${runFor(rule.off)}</div>
           <button class="step" data-off="${rule.id}" data-dir="1" type="button">+</button>
         </div>
-        <div class="hint">Через столько минут выключится само. Ноль — не выключать, останется до конца поездки.</div>
+        <div class="hint">${en ? "It turns itself off after this many minutes. Zero leaves it on for the rest of the trip." : "Через столько минут выключится само. Ноль — не выключать, останется до конца поездки."}</div>
       </div>`);
     }
+    function snapshotRules() {
+      return JSON.parse(JSON.stringify({ seats, wheel, glass, climateRules }));
+    }
     function mount() {
+      document.querySelectorAll("[data-rule]").forEach(node => node.remove());
       seats.forEach(rule => document.getElementById("seats").appendChild(ruleCard(rule, false)));
       wheel.forEach(rule => document.getElementById("wheel").appendChild(ruleCard(rule, true)));
       glass.forEach(rule => document.getElementById("glass").appendChild(ruleCard(rule, true)));
       climateRules.forEach(rule => document.getElementById("page-climate").appendChild(ruleCard(rule, true)));
-      const host = document.getElementById("drivers");
-      drivers.forEach((driver, index) => {
-        const slot = index + 1;
-        host.appendChild(el(`<div class="card">
-          <input type="text" value="${driver.name}" data-name="${slot}" />
-          <div class="badge">${driver.active ? "Сейчас выбран" : ""}</div>
-          <div class="stack">
-            <button class="pill" data-bt="${slot}" type="button">Устройство: ${driver.bt || "Не задано"}</button>
-            <button class="pill primary" data-apply="${slot}" type="button">Применить профиль</button>
-            <button class="pill" type="button">Сохранить сиденья</button>
-          </div>
-        </div>`));
-      });
+    }
+    function rememberDriver() { packs[active] = snapshotRules(); }
+    function showDriver(slot) {
+      if (slot !== active) rememberDriver();
+      const saved = packs[slot] || snapshotRules();
+      packs[slot] = saved;
+      saved.seats.forEach((rule, index) => Object.assign(seats[index], rule));
+      saved.wheel.forEach((rule, index) => Object.assign(wheel[index], rule));
+      saved.glass.forEach((rule, index) => Object.assign(glass[index], rule));
+      saved.climateRules.forEach((rule, index) => Object.assign(climateRules[index], rule));
+      active = slot;
+      const driver = drivers.find(item => item.slot === slot);
+      document.getElementById("driver-name").textContent = driver ? driver.name : "Водитель " + slot;
+      mount();
+      document.getElementById("driver-menu").classList.add("hidden");
+    }
+    function esc(value) {
+      return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
+    }
+    function paintDrivers() {
+      const menu = document.getElementById("driver-menu");
+      menu.innerHTML = drivers.map(driver =>
+        `<button type="button" class="${driver.slot === active ? "on" : ""}" data-driver="${driver.slot}">${esc(driver.name)}</button>`
+      ).join("");
+      const current = drivers.find(driver => driver.slot === active) || drivers[0];
+      document.getElementById("driver-name").textContent = current.name;
+      if (!drivers.some(driver => driver.slot === managing)) managing = drivers[0].slot;
+      const shown = drivers.find(driver => driver.slot === managing) || drivers[0];
+      document.getElementById("driver-tabs").innerHTML = drivers.map(driver =>
+        `<button type="button" class="driver-tab${driver.slot === managing ? " on" : ""}" data-manage="${driver.slot}">${esc(driver.name)}</button>`
+      ).join("") + (drivers.length < 3 ? `<button class="pill" id="driver-add" type="button">Добавить водителя</button>` : "");
+      document.getElementById("driver-pane").innerHTML = `
+        <button class="pill" id="rename-open" type="button">Поменять имя</button>
+        <input class="hidden" id="rename-field" value="${esc(shown.name)}" placeholder="Имя" data-rename="${shown.slot}" />
+        <button class="pill" type="button" data-bt="${shown.slot}">Устройство: ${esc(shown.bt || "Не задано")}</button>
+        <button class="pill" type="button">Запомнить положение сиденья и руля</button>
+        ${drivers.length > 1 ? `<button class="pill" type="button" data-delete="${shown.slot}">Удалить</button>` : ""}
+      `;
     }
     function allRules() { return seats.concat(wheel, glass, climateRules); }
     function findRule(id) { return allRules().find(rule => rule.id === id); }
@@ -526,26 +696,54 @@
         else if (key === "sensors" || key === "camera") limits[key] = Math.max(5, Math.min(40, limits[key] + Number(step.dataset.dir) * 5));
         else limits[key] = Math.max(0, Math.min(180, limits[key] + Number(step.dataset.dir) * 5));
         const speed = key === "sensors" || key === "camera";
-        document.getElementById(key).textContent = key === "temp" ? limits.temp + "°" : key === "fan" ? String(limits.fan) : speed ? limits[key] + " км/ч" : minutes(limits[key]);
+        document.getElementById(key).textContent = key === "temp" ? limits.temp + "°" : key === "fan" ? String(limits.fan) : speed ? limits[key] + (en ? " km/h" : " км/ч") : minutes(limits[key]);
         return;
       }
       const sw = event.target.closest(".switch");
       if (sw && sw.id) {
         const off = sw.classList.toggle("off");
         sw.setAttribute("aria-pressed", String(!off));
-        if (sw.id === "bt-select") document.getElementById("banner").classList.toggle("hidden", off);
         return;
       }
-      const apply = event.target.closest("[data-apply]");
-      if (apply) {
-        active = Number(apply.dataset.apply);
-        document.querySelectorAll("#drivers .card").forEach((card, index) => {
-          card.querySelector(".badge").textContent = index + 1 === active ? "Сейчас выбран" : "";
-        });
-        document.getElementById("status").textContent = "Включено в этой поездке";
-        document.getElementById("status").classList.add("ok");
-        show("seats");
+      const pick = event.target.closest("[data-driver]");
+      if (pick) {
+        showDriver(Number(pick.dataset.driver));
+        return;
       }
+      const rename = event.target.closest("[data-rename]");
+      if (rename) return;
+      const remove = event.target.closest("[data-delete]");
+      if (remove) {
+        const slot = Number(remove.dataset.delete);
+        drivers = drivers.filter(driver => driver.slot !== slot);
+        delete packs[slot];
+        if (active === slot) {
+          active = drivers[0].slot;
+          showDriver(active);
+        }
+        if (managing === slot) managing = drivers[0].slot;
+        paintDrivers();
+        return;
+      }
+    });
+    function applyName(field, commit) {
+      const driver = drivers.find(item => item.slot === Number(field.dataset.rename));
+      if (!driver) return;
+      const typed = field.value.trim();
+      if (!typed && !commit) return;
+      driver.name = typed || "Водитель " + driver.slot;
+      if (!typed) field.value = driver.name;
+      if (driver.slot === active) document.getElementById("driver-name").textContent = driver.name;
+      document.querySelectorAll('[data-driver="' + driver.slot + '"]').forEach(button => { button.textContent = driver.name; });
+      document.querySelectorAll('[data-manage="' + driver.slot + '"]').forEach(button => { button.textContent = driver.name; });
+    }
+    document.getElementById("driver-sheet").addEventListener("input", (event) => {
+      const field = event.target.closest("[data-rename]");
+      if (field) applyName(field, false);
+    });
+    document.getElementById("driver-sheet").addEventListener("focusout", (event) => {
+      const field = event.target.closest("[data-rename]");
+      if (field) applyName(field, true);
     });
     function show(name) {
       document.querySelectorAll(".content .page").forEach(page => page.classList.toggle("hidden", page.id !== "page-" + name));
@@ -558,15 +756,103 @@
       document.getElementById("status").textContent = "Включено в этой поездке";
       document.getElementById("status").classList.add("ok");
     };
-    document.getElementById("banner-apply").onclick = () => {
-      document.getElementById("banner").classList.add("hidden");
-      document.querySelector('[data-apply="2"]').click();
-    };
-    document.getElementById("banner-dismiss").onclick = () => document.getElementById("banner").classList.add("hidden");
     document.getElementById("show-logs").onclick = () => document.getElementById("log-sheet").classList.remove("hidden");
     document.getElementById("log-close").onclick = () => document.getElementById("log-sheet").classList.add("hidden");
+    document.getElementById("driver-current").onclick = () => {
+      paintDrivers();
+      document.getElementById("driver-menu").classList.toggle("hidden");
+    };
+    document.getElementById("driver-gear").onclick = () => {
+      paintDrivers();
+      document.getElementById("driver-menu").classList.add("hidden");
+      document.getElementById("driver-sheet").classList.remove("hidden");
+    };
+    document.getElementById("driver-sheet").addEventListener("click", (event) => {
+      if (event.target.id === "driver-sheet") {
+        document.getElementById("driver-sheet").classList.add("hidden");
+        return;
+      }
+      const tab = event.target.closest("[data-manage]");
+      if (tab) {
+        managing = Number(tab.dataset.manage);
+        paintDrivers();
+        return;
+      }
+      if (event.target.closest("#driver-add")) {
+        const slot = [1, 2, 3].find(item => !drivers.some(driver => driver.slot === item));
+        if (!slot) return;
+        const fresh = snapshotRules();
+        fresh.seats[0].t = slot === 2 ? 8 : 6;
+        fresh.seats[0].level = 1;
+        packs[slot] = fresh;
+        drivers.push({ slot, name: "Водитель " + slot, bt: "" });
+        drivers.sort((a, b) => a.slot - b.slot);
+        managing = slot;
+        paintDrivers();
+        return;
+      }
+      if (event.target.closest("#rename-open")) {
+        const field = document.getElementById("rename-field");
+        field.classList.remove("hidden");
+        field.focus();
+        field.select();
+      }
+    });
+    packs[1] = snapshotRules();
     mount();
-    document.getElementById("banner").classList.remove("hidden");
+    paintDrivers();
+    if (en) {
+      const phrases = {
+        "Автоматизатор": "Automatizator",
+        "За бортом −3°": "Outside −3°",
+        "Включено в этой поездке": "Applied for this trip",
+        "Применить сейчас": "Apply now",
+        "Общие": "General",
+        "Климат": "Climate",
+        "Кресла": "Seats",
+        "Руль": "Wheel",
+        "Стёкла": "Glass",
+        "Панорама": "Panorama",
+        "Парктроники / 360": "Sensors / 360",
+        "Приложения": "Apps",
+        "О программе": "About",
+        "Ограничения": "Limits",
+        "Учитывать температуру за бортом": "Use the outside temperature",
+        "Включено: подогревы, вентиляция, руль и стёкла срабатывают только если температура за бортом подходит под выбранный порог. Выключено: порог не проверяется, включённые сценарии сработают при любой температуре, даже если датчика нет.": "On: heat, ventilation, the wheel and the glass run only when the outside temperature matches the chosen threshold. Off: the threshold is ignored, so enabled scenarios run at any temperature, even with no sensor.",
+        "Запускать при удалённом автозапуске": "Also run on remote start",
+        "Защита от повторных срабатываний": "Don’t trigger again",
+        "Пауза между короткими поездками": "Pause between short trips",
+        "0 мин — без ограничения": "0 min — no limit",
+        "Если заглушили двигатель и завели снова раньше этого времени, автоматика не включится заново. Короткая остановка не считается новой поездкой. Ноль — включать после каждой стоянки.": "If you stop the engine and start it again sooner than this, automations will not run again. A short stop does not count as a new trip. Zero means they run after every stop.",
+        "Не включать после начала поездки": "Stop enabling after the trip starts",
+        "Столько минут после запуска подогрев, вентиляция, руль и стёкла ещё могут включиться. Дальше они уже не включатся, даже если температура за бортом изменится. Уже включённое остаётся. Ноль — срока нет: сценарий включится, когда температура подойдёт, в любой момент поездки.": "Heat, ventilation, the wheel and the windows can still turn on during these minutes after start. After that they will not, even if the outside temperature changes. Anything already on stays on. Zero means there is no deadline: a scenario turns on whenever the temperature matches, at any point in the trip.",
+        "Один раз в начале поездки.": "Once at the start of a trip.",
+        "Включить климат": "Turn the climate on",
+        "Кондиционер": "Air conditioning",
+        "Температура": "Temperature",
+        "Выставить": "Set",
+        "Если выключено, температура не изменится и останется такой, какой была выставлена при прошлом запуске.": "When off, the temperature stays as it was set the last time the climate ran.",
+        "Скорость обдува": "Fan speed",
+        "Если выключено, скорость обдува не изменится и останется такой, какой была выставлена при прошлом запуске.": "When off, the fan speed stays as it was set the last time the climate ran.",
+        "Парктроники": "Parking sensors",
+        "если ниже": "if below",
+        "10 км/ч": "10 km/h",
+        "15 км/ч": "15 km/h",
+        "Сработает, когда скорость упадёт до выбранной или ниже. Сначала нужно ехать быстрее. На месте не включается.": "Turns on once speed falls to the chosen value or below. The car has to have been faster first. A full stop does not turn it on.",
+        "Камера 360": "360 camera",
+        "Включать парктроники вместе с камерой": "Turn parking sensors on with the camera",
+        "Это для случаев, когда машина сама включает круговой обзор на повороте или при движении задним ходом.": "For when the car itself turns the surround view on in a turn or in reverse."
+      };
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach(node => {
+        const key = node.nodeValue.trim();
+        if (phrases[key]) node.nodeValue = node.nodeValue.replace(key, phrases[key]);
+      });
+      document.title = "Automatizator — preview";
+      document.getElementById("driver-gear").setAttribute("aria-label", "Drivers");
+    }
   </script>
 </body>
 </html>

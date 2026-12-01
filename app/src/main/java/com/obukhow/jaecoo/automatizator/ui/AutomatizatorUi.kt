@@ -6,10 +6,15 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.net.Uri
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.PopupWindow
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -25,6 +30,8 @@ import com.obukhow.jaecoo.automatizator.Snapshot
 import com.obukhow.jaecoo.automatizator.engine.RunEntry
 import com.obukhow.jaecoo.automatizator.engine.RunLog
 import com.obukhow.jaecoo.automatizator.model.ClimateStart
+import com.obukhow.jaecoo.automatizator.model.DriverProfile
+import com.obukhow.jaecoo.automatizator.model.DriverProfiles
 import com.obukhow.jaecoo.automatizator.model.Compare
 import com.obukhow.jaecoo.automatizator.model.LaunchApps
 import com.obukhow.jaecoo.automatizator.model.SpeedRule
@@ -34,6 +41,7 @@ import com.obukhow.jaecoo.automatizator.model.RuleId
 import com.obukhow.jaecoo.automatizator.model.Settings
 import com.obukhow.jaecoo.automatizator.ui.theme.AppPalette
 import java.text.DateFormat
+import kotlin.math.roundToInt
 import java.util.Date
 import java.util.Locale
 
@@ -44,13 +52,13 @@ class AutomatizatorUi(
     private val onSaveSeats: (Int) -> Unit,
     private val onBluetooth: (Int) -> Unit,
     private val onApplyNow: () -> Unit,
-    private val onConfirm: () -> Unit,
-    private val onDismiss: () -> Unit,
+    private val onAddDriver: () -> Unit,
+    private val onDeleteDriver: (Int) -> Unit,
+    private val onRenameDriver: (Int, String) -> Unit,
     private val logs: () -> List<RunEntry>,
 ) {
     private val palette = AppPalette.DARK
     private val rules = linkedMapOf<RuleId, RuleWidgets>()
-    private val drivers = mutableListOf<DriverWidgets>()
     private var binding = false
     private var tab = SettingsTab.GENERAL
     private var snapshot: Snapshot? = null
@@ -62,8 +70,7 @@ class AutomatizatorUi(
     private lateinit var remote: Switch
     private lateinit var cooldownValue: TextView
     private lateinit var cutoffValue: TextView
-    private lateinit var forceOne: Switch
-    private lateinit var btSelect: Switch
+    private lateinit var driverButton: Button
     private lateinit var sensorsOn: Switch
     private lateinit var sensorsSpeed: TextView
     private lateinit var cameraOn: Switch
@@ -79,8 +86,6 @@ class AutomatizatorUi(
     private lateinit var appsHost: LinearLayout
     private val pages = linkedMapOf<SettingsTab, View>()
     private val railRows = linkedMapOf<SettingsTab, RailRow>()
-    private lateinit var suggestionBar: LinearLayout
-    private lateinit var suggestionText: TextView
 
     val root: LinearLayout
 
@@ -98,15 +103,8 @@ class AutomatizatorUi(
         remote = limits.remote
         cooldownValue = limits.cooldown
         cutoffValue = limits.cutoff
-        val driverChrome = driverChrome()
-        forceOne = driverChrome.forceOne
-        btSelect = driverChrome.btSelect
-        suggestionBar = driverChrome.suggestion
-        suggestionText = driverChrome.suggestionText
         val general = columnPage()
         general.addView(limits.root, Widgets.matchWidth(Widgets.dp(context, 12)))
-        general.addView(driverChrome.root, Widgets.matchWidth(Widgets.dp(context, 12)))
-        general.addView(driverCards(), Widgets.matchWidth())
         pages[SettingsTab.GENERAL] = scroll(general)
 
         val climate = climateStartPage()
@@ -161,8 +159,6 @@ class AutomatizatorUi(
         remote.isChecked = next.settings.gates.allowRemoteStart
         cooldownValue.text = minutes(next.settings.gates.cooldownMin)
         cutoffValue.text = minutes(next.settings.gates.cutoffMin)
-        forceOne.isChecked = next.settings.forceDriverOne
-        btSelect.isChecked = next.settings.bluetoothSelect
         sensorsOn.isChecked = next.settings.sensors.enabled
         sensorsSpeed.text = kmh(next.settings.sensors.belowKmh)
         cameraOn.isChecked = next.settings.camera.enabled
@@ -178,20 +174,8 @@ class AutomatizatorUi(
         panorama.isChecked = next.settings.openPanorama
 
         val profile = AutomationController.profile(next.settings, next.session.activeDriver)
+        driverButton.text = profile.name
         profile.rules.forEach { rule -> rules[rule.id]?.bind(rule) }
-
-        next.settings.drivers.forEachIndexed { index, driver ->
-            val row = drivers.getOrNull(index) ?: return@forEachIndexed
-            row.bind(driver.name, driver.bluetoothName, driver.slot == next.session.activeDriver)
-        }
-
-        val pending = next.settings.drivers.firstOrNull { it.slot == next.session.pendingDriver }
-        if (pending == null) {
-            suggestionBar.visibility = View.GONE
-        } else {
-            suggestionBar.visibility = View.VISIBLE
-            suggestionText.text = context.getString(R.string.suggestion, pending.name)
-        }
         binding = false
     }
 
@@ -219,6 +203,31 @@ class AutomatizatorUi(
         titles.addView(outsideView)
         titles.addView(statusView)
         row.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        driverButton = Button(context).apply {
+            text = "Водитель 1"
+            Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_chevron_down, 0)
+            compoundDrawablePadding = Widgets.dp(context, 6)
+            compoundDrawableTintList = ColorStateList.valueOf(palette.primaryText)
+            setOnClickListener { showDriverMenu() }
+        }
+        val gear = ImageView(context).apply {
+            setImageResource(R.drawable.ic_tab_general)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            imageTintList = ColorStateList.valueOf(palette.primaryText)
+            contentDescription = context.getString(R.string.driver_manage)
+            val pad = Widgets.dp(context, 10)
+            setPadding(pad, pad, pad, pad)
+            setOnClickListener { showDriverManager() }
+        }
+        row.addView(driverButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginEnd = Widgets.dp(context, 8) })
+        row.addView(gear, LinearLayout.LayoutParams(Widgets.dp(context, 48), Widgets.dp(context, 48)).apply {
+            marginEnd = Widgets.dp(context, 12)
+            gravity = Gravity.CENTER_VERTICAL
+        })
         val apply = Button(context).apply {
             text = context.getString(R.string.apply_now)
             Widgets.stylePillButton(this, ButtonKind.PRIMARY, palette)
@@ -574,7 +583,8 @@ class AutomatizatorUi(
                 if (char.isLowerCase()) char.titlecase(Locale.getDefault()) else char.toString()
             }
         }
-        return "$whenText\n$temp\n$what"
+        val driver = entry.driver.takeIf { it.isNotBlank() }?.let { context.getString(R.string.log_driver, it) }
+        return listOfNotNull(whenText, temp, driver, what).joinToString("\n")
     }
 
     private fun logName(token: String): String? {
@@ -765,104 +775,213 @@ class AutomatizatorUi(
         return RuleWidgets(card, toggle, step.value, off.value, lights)
     }
 
-    private fun driverChrome(): DriverChrome {
+    private fun showDriverMenu() {
         val context = activity
-        val wrap = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        val card = Widgets.card(context, palette)
-        card.addView(Widgets.sectionTitle(context, context.getString(R.string.section_drivers), palette))
-        val force = switchRow(context.getString(R.string.force_driver_one)) { checked ->
-            if (binding) return@switchRow
-            onEdit { it.copy(forceDriverOne = checked) }
+        val drivers = snapshot?.settings?.drivers.orEmpty()
+        if (drivers.isEmpty()) return
+        val column = columnPage().apply {
+            background = Widgets.rounded(palette.surface, palette.outline, 12f, context.resources.displayMetrics.density)
+            setPadding(Widgets.dp(context, 8), Widgets.dp(context, 8), Widgets.dp(context, 8), Widgets.dp(context, 8))
         }
-        val bt = switchRow(context.getString(R.string.bt_select)) { checked ->
-            if (binding) return@switchRow
-            onEdit { it.copy(bluetoothSelect = checked) }
+        val popup = PopupWindow(column, Widgets.dp(context, 260), LinearLayout.LayoutParams.WRAP_CONTENT, true)
+        popup.elevation = 8f * context.resources.displayMetrics.density
+        drivers.forEach { driver ->
+            val item = TextView(context).apply {
+                text = driver.name
+                textSize = 16f
+                setTextColor(if (driver.slot == snapshot?.session?.activeDriver) palette.accent else palette.primaryText)
+                setPadding(Widgets.dp(context, 12), Widgets.dp(context, 12), Widgets.dp(context, 12), Widgets.dp(context, 12))
+                setOnClickListener {
+                    popup.dismiss()
+                    onSelectDriver(driver.slot)
+                }
+            }
+            column.addView(item, Widgets.matchWidth())
         }
-        card.addView(force.first)
-        card.addView(bt.first)
-        wrap.addView(card)
-        val bar = Widgets.card(context, palette).apply { visibility = View.GONE }
-        val text = TextView(context).apply {
-            textSize = 16f
-            setTextColor(palette.primaryText)
-        }
-        bar.addView(text)
-        val actions = Widgets.h(context)
-        val apply = Button(context).apply {
-            this.text = context.getString(R.string.suggestion_apply)
-            Widgets.stylePillButton(this, ButtonKind.PRIMARY, palette)
-            setOnClickListener { onConfirm() }
-        }
-        val dismiss = Button(context).apply {
-            this.text = context.getString(R.string.suggestion_dismiss)
-            Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
-            setOnClickListener { onDismiss() }
-        }
-        actions.addView(apply, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = Widgets.dp(context, 8)
-            topMargin = Widgets.dp(context, 12)
-        })
-        actions.addView(dismiss, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            topMargin = Widgets.dp(context, 12)
-        })
-        bar.addView(actions)
-        wrap.addView(bar, Widgets.matchWidth(0).apply { topMargin = Widgets.dp(context, 12) })
-        return DriverChrome(wrap, force.second, bt.second, bar, text)
+        popup.showAsDropDown(driverButton)
     }
 
-    private fun driverCards(): LinearLayout {
+    private fun showDriverManager() {
         val context = activity
-        val row = Widgets.h(context, Gravity.TOP)
-        (1..3).forEach { slot ->
-            val card = Widgets.card(context, palette)
-            val name = EditText(context).apply {
-                setText(context.getString(R.string.screen_title))
+        val drivers = snapshot?.settings?.drivers.orEmpty()
+        if (drivers.isEmpty()) return
+        val names = drivers.associate { it.slot to it.name }.toMutableMap()
+        var selected = drivers.firstOrNull { it.slot == snapshot?.session?.activeDriver }?.slot ?: drivers.first().slot
+        val dialog = AlertDialog.Builder(context).create()
+        val density = context.resources.displayMetrics.density
+        val railWidth = Widgets.dp(context, 200)
+        val stroke = density.roundToInt().coerceAtLeast(1)
+        val overlap = stroke + 1
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
+            val pad = Widgets.dp(context, 16)
+            setPadding(pad, pad, pad, pad)
+        }
+        val rail = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            translationZ = 1f
+            setPadding(0, Widgets.dp(context, 18), 0, 0)
+        }
+        val page = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Widgets.rounded(palette.surface, palette.outline, 16f, density)
+            val pad = Widgets.dp(context, 16)
+            setPadding(pad, pad, pad, pad)
+            minimumHeight = Widgets.dp(context, 248)
+        }
+        val tabs = mutableMapOf<Int, TextView>()
+        fun joinedTab(): LayerDrawable {
+            val radius = 12f * density
+            val body = GradientDrawable().apply {
+                setColor(palette.surface)
+                setStroke(stroke, palette.outline)
+                cornerRadii = floatArrayOf(radius, radius, 0f, 0f, 0f, 0f, radius, radius)
+            }
+            val cover = GradientDrawable().apply { setColor(palette.surface) }
+            return LayerDrawable(arrayOf(body, cover)).apply {
+                setLayerGravity(1, Gravity.END or Gravity.FILL_VERTICAL)
+                setLayerWidth(1, stroke + 2)
+            }
+        }
+        fun paintTabs() {
+            tabs.forEach { (slot, tab) ->
+                val on = slot == selected
+                val params = tab.layoutParams as LinearLayout.LayoutParams
+                tab.setTextColor(if (on) palette.accent else palette.primaryText)
+                tab.background = if (on) joinedTab() else null
+                params.width = if (on) railWidth + overlap else LinearLayout.LayoutParams.MATCH_PARENT
+                params.marginEnd = if (on) -overlap else Widgets.dp(context, 10)
+                tab.layoutParams = params
+            }
+        }
+        fun showPage(driver: DriverProfile) {
+            page.removeAllViews()
+            val rename = Button(context).apply {
+                text = context.getString(R.string.driver_rename)
+                Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+            }
+            val field = EditText(context).apply {
+                setText(names[driver.slot] ?: driver.name)
+                hint = context.getString(R.string.driver_name)
                 textSize = 18f
                 setTextColor(palette.primaryText)
                 setHintTextColor(palette.secondaryText)
-                background = null
+                isSingleLine = true
+                visibility = View.GONE
+                background = Widgets.rounded(palette.button, palette.outline, 12f, resources.displayMetrics.density)
+                val pad = Widgets.dp(context, 12)
+                setPadding(pad, pad, pad, pad)
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-                setPadding(0, 0, 0, Widgets.dp(context, 6))
+                fun publish(raw: String) {
+                    val typed = raw.trim()
+                    if (typed.isEmpty()) return
+                    names[driver.slot] = typed
+                    tabs[driver.slot]?.text = typed
+                    if (driver.slot == snapshot?.session?.activeDriver) driverButton.text = typed
+                    onRenameDriver(driver.slot, typed)
+                }
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) {
+                        publish(s?.toString().orEmpty())
+                    }
+                })
                 setOnFocusChangeListener { _, hasFocus ->
-                    if (hasFocus || binding) return@setOnFocusChangeListener
-                    val value = text?.toString()?.trim().orEmpty().ifEmpty { "Водитель $slot" }
-                    onEdit { settings ->
-                        settings.copy(drivers = settings.drivers.map { driver ->
-                            if (driver.slot == slot) driver.copy(name = value) else driver
-                        })
+                    if (!hasFocus && text?.toString()?.trim().isNullOrEmpty()) {
+                        setText("Водитель ${driver.slot}")
                     }
                 }
             }
-            val active = TextView(context).apply {
-                textSize = 13f
-                setTextColor(palette.accent)
-                visibility = View.GONE
+            rename.setOnClickListener {
+                field.visibility = View.VISIBLE
+                field.requestFocus()
+                field.setSelection(field.text?.length ?: 0)
+                context.getSystemService(InputMethodManager::class.java)
+                    ?.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
             }
             val device = Button(context).apply {
+                val label = driver.bluetoothName.ifBlank { context.getString(R.string.bt_not_set) }
+                text = context.getString(R.string.bt_device) + ": " + label
                 Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
-                setOnClickListener { onBluetooth(slot) }
-            }
-            val apply = Button(context).apply {
-                text = context.getString(R.string.driver_apply)
-                Widgets.stylePillButton(this, ButtonKind.PRIMARY, palette)
-                setOnClickListener { onSelectDriver(slot) }
+                setOnClickListener { onBluetooth(driver.slot) }
             }
             val save = Button(context).apply {
                 text = context.getString(R.string.driver_save)
+                isSingleLine = false
+                maxLines = 2
+                gravity = Gravity.CENTER
                 Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
-                setOnClickListener { onSaveSeats(slot) }
+                setOnClickListener { onSaveSeats(driver.slot) }
             }
-            card.addView(name)
-            card.addView(active)
-            card.addView(device, Widgets.matchWidth(Widgets.dp(context, 8)).apply { topMargin = Widgets.dp(context, 8) })
-            card.addView(apply, Widgets.matchWidth(Widgets.dp(context, 8)))
-            card.addView(save)
-            drivers += DriverWidgets(name, active, device)
-            row.addView(card, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (slot != 3) marginEnd = Widgets.dp(context, 12)
+            page.addView(rename, Widgets.matchWidth())
+            page.addView(field, Widgets.matchWidth(0).apply { topMargin = Widgets.dp(context, 8) })
+            page.addView(device, Widgets.matchWidth(0).apply { topMargin = Widgets.dp(context, 8) })
+            page.addView(save, Widgets.matchWidth(0).apply { topMargin = Widgets.dp(context, 8) })
+            if (drivers.size > 1) {
+                val delete = Button(context).apply {
+                    text = context.getString(R.string.driver_delete)
+                    Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+                    setOnClickListener {
+                        onDeleteDriver(driver.slot)
+                        dialog.dismiss()
+                    }
+                }
+                page.addView(delete, Widgets.matchWidth(0).apply { topMargin = Widgets.dp(context, 8) })
+            }
+        }
+        drivers.forEach { driver ->
+            val tab = TextView(context).apply {
+                text = names[driver.slot]
+                textSize = 16f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                val padX = Widgets.dp(context, 12)
+                val padY = Widgets.dp(context, 14)
+                setPadding(padX, padY, padX, padY)
+                setOnClickListener {
+                    selected = driver.slot
+                    paintTabs()
+                    showPage(driver)
+                }
+            }
+            tabs[driver.slot] = tab
+            rail.addView(tab, Widgets.matchWidth(Widgets.dp(context, 4)))
+        }
+        if (drivers.size < DriverProfiles.MAX) {
+            val add = Button(context).apply {
+                text = context.getString(R.string.driver_add)
+                Widgets.stylePillButton(this, ButtonKind.PRIMARY, palette)
+                setOnClickListener {
+                    onAddDriver()
+                    dialog.dismiss()
+                }
+            }
+            rail.addView(add, Widgets.matchWidth(0).apply {
+                topMargin = Widgets.dp(context, 8)
+                marginEnd = Widgets.dp(context, 10)
             })
         }
-        return row
+        paintTabs()
+        showPage(drivers.first { it.slot == selected })
+        root.addView(rail, LinearLayout.LayoutParams(railWidth, LinearLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(page, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        dialog.setView(root)
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(GradientDrawable().apply {
+                setColor(palette.surface)
+                cornerRadius = 16f * context.resources.displayMetrics.density
+            })
+            clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            setLayout(
+                (context.resources.displayMetrics.widthPixels * 0.72f).toInt(),
+                WindowManager.LayoutParams.WRAP_CONTENT,
+            )
+        }
     }
 
     private fun switchRow(label: String, onChange: (Boolean) -> Unit): Pair<LinearLayout, Switch> {
@@ -1027,20 +1146,6 @@ class AutomatizatorUi(
         }
     }
 
-    private class DriverWidgets(
-        val name: EditText,
-        val active: TextView,
-        val device: Button,
-    ) {
-        fun bind(driverName: String, bluetooth: String, selected: Boolean) {
-            if (!name.hasFocus() && name.text?.toString() != driverName) name.setText(driverName)
-            active.visibility = if (selected) View.VISIBLE else View.GONE
-            active.text = active.context.getString(R.string.driver_active)
-            val label = bluetooth.ifBlank { active.context.getString(R.string.bt_not_set) }
-            device.text = active.context.getString(R.string.bt_device) + ": " + label
-        }
-    }
-
     private class SpeedWidgets(
         val root: LinearLayout,
         val toggle: Switch,
@@ -1053,14 +1158,6 @@ class AutomatizatorUi(
         val remote: Switch,
         val cooldown: TextView,
         val cutoff: TextView,
-    )
-
-    private class DriverChrome(
-        val root: LinearLayout,
-        val forceOne: Switch,
-        val btSelect: Switch,
-        val suggestion: LinearLayout,
-        val suggestionText: TextView,
     )
 
     private class StepperWidgets(

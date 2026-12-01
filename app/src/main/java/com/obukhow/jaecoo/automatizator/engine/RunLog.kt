@@ -7,6 +7,7 @@ data class RunEntry(
     val startedAt: Long,
     val outsideC: Int?,
     val events: List<String>,
+    val driver: String = "",
 )
 
 object RunLog {
@@ -17,8 +18,8 @@ object RunLog {
     const val SENSORS = "SENSORS"
     const val CAMERA = "CAMERA"
 
-    fun begin(entries: List<RunEntry>, at: Long, outsideC: Int?): List<RunEntry> =
-        (listOf(RunEntry(at, outsideC, emptyList())) + entries).take(LIMIT)
+    fun begin(entries: List<RunEntry>, at: Long, outsideC: Int?, driver: String = ""): List<RunEntry> =
+        (listOf(RunEntry(at, outsideC, emptyList(), driver)) + entries).take(LIMIT)
 
     /** Fills the temperature of the latest start once the sensor answers. */
     fun noteTemp(entries: List<RunEntry>, outsideC: Int?): List<RunEntry> {
@@ -39,16 +40,18 @@ object RunLog {
     fun encode(entries: List<RunEntry>): String =
         entries.joinToString("\n") { entry ->
             val temp = entry.outsideC?.toString().orEmpty()
-            "${entry.startedAt}|$temp|${entry.events.joinToString(",")}"
+            val driver = entry.driver.replace("|", " ").replace("\n", " ")
+            "${entry.startedAt}|$temp|${entry.events.joinToString(",")}|$driver"
         }
 
     fun decode(raw: String): List<RunEntry> =
         raw.lineSequence().mapNotNull { line ->
             if (line.isBlank()) return@mapNotNull null
-            val parts = line.split("|", limit = 3)
+            val parts = line.split("|", limit = 4)
             val at = parts.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
             val temp = parts.getOrNull(1)?.toIntOrNull()
             val events = parts.getOrNull(2).orEmpty().split(",").filter { it.isNotBlank() }
-            RunEntry(at, temp, events)
+            val driver = parts.getOrNull(3).orEmpty()
+            RunEntry(at, temp, events, driver)
         }.take(LIMIT).toList()
 }

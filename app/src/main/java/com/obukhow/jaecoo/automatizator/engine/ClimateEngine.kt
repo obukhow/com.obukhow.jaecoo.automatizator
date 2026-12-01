@@ -40,33 +40,21 @@ object ClimateEngine {
         engineRunning || (remoteStart && allowRemoteStart)
 
     /**
-     * Car seat-memory slot wins. «Driver 1 for everyone» keeps profile 1.
+     * The car's seat-memory slot wins when that driver still exists.
      * [carSlot] is null when the head unit did not answer.
      */
-    fun profileSlot(forceDriverOne: Boolean, carSlot: Int?, saved: Int): Int {
-        if (forceDriverOne) return 1
-        if (carSlot != null && carSlot in 1..3) return carSlot
-        return saved.coerceIn(1, 3)
+    fun profileSlot(carSlot: Int?, saved: Int, known: Set<Int>): Int {
+        if (carSlot != null && carSlot in known) return carSlot
+        if (saved in known) return saved
+        return known.minOrNull() ?: saved
     }
 
-    /**
-     * Bluetooth match asks before applying. Returns 0 when there is nothing to ask.
-     */
-    fun suggestDriver(
-        bluetoothSelect: Boolean,
-        connectedName: String,
-        drivers: List<DriverProfile>,
-        activeSlot: Int,
-        dismissedName: String,
-    ): Int {
-        if (!bluetoothSelect) return 0
+    /** Slot bound to this Bluetooth name, or 0. A dismissed name stays until the phone changes. */
+    fun matchedDriver(connectedName: String, drivers: List<DriverProfile>, dismissedName: String): Int {
         val name = connectedName.trim()
         if (name.isEmpty()) return 0
         if (name.equals(dismissedName.trim(), ignoreCase = true)) return 0
-        val match = drivers.firstOrNull { it.bluetoothName.trim().equals(name, ignoreCase = true) }
-            ?: return 0
-        if (match.slot == activeSlot) return 0
-        return match.slot
+        return drivers.firstOrNull { it.bluetoothName.trim().equals(name, ignoreCase = true) }?.slot ?: 0
     }
 
     fun plan(rules: List<Rule>, gates: Gates, world: World): Plan {
