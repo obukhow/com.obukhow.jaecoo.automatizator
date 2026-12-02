@@ -28,6 +28,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.obukhow.jaecoo.automatizator.AutomationController
+import com.obukhow.jaecoo.automatizator.InterfaceScale
 import com.obukhow.jaecoo.automatizator.R
 import com.obukhow.jaecoo.automatizator.RunStatus
 import com.obukhow.jaecoo.automatizator.Snapshot
@@ -60,6 +61,7 @@ class AutomatizatorUi(
     private val onDeleteDriver: (Int) -> Unit,
     private val onRenameDriver: (Int, String) -> Unit,
     private val logs: () -> List<RunEntry>,
+    private val onInterfaceScale: () -> Unit,
 ) {
     private val palette = AppPalette.DARK
     private val rules = linkedMapOf<RuleId, RuleWidgets>()
@@ -154,8 +156,11 @@ class AutomatizatorUi(
         snapshot = next
         binding = true
         val context = activity
-        outsideView.text = next.outsideC?.let { context.getString(R.string.outside_temp, it) }
-            ?: context.getString(R.string.outside_unknown)
+        outsideView.text = when {
+            next.outsideC != null -> context.getString(R.string.outside_temp, next.outsideC)
+            !next.online -> context.getString(R.string.status_offline)
+            else -> context.getString(R.string.outside_unknown)
+        }
         statusView.text = context.getString(statusText(next.status))
         statusView.setTextColor(if (next.status == RunStatus.APPLIED) palette.success else palette.secondaryText)
 
@@ -266,6 +271,28 @@ class AutomatizatorUi(
         }
         row.addView(apply)
         return row
+    }
+
+    private fun interfaceScaleCard(): LinearLayout {
+        val context = activity
+        val card = Widgets.card(context, palette)
+        val row = Widgets.h(context).apply {
+            setPadding(0, Widgets.dp(context, 4), 0, Widgets.dp(context, 4))
+            setOnClickListener { onInterfaceScale() }
+        }
+        row.addView(TextView(context).apply {
+            text = context.getString(R.string.interface_size)
+            textSize = 16f
+            setTextColor(palette.primaryText)
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(TextView(context).apply {
+            text = context.getString(R.string.interface_size_value, InterfaceScale.stored(context))
+            textSize = 16f
+            setTextColor(palette.accent)
+        })
+        card.addView(row)
+        card.addView(hint(context.getString(R.string.interface_size_hint)))
+        return card
     }
 
     private fun gateCard(): GateWidgets {
@@ -571,7 +598,8 @@ class AutomatizatorUi(
             gravity = Gravity.CENTER_HORIZONTAL
             topMargin = Widgets.dp(context, 8)
         })
-        column.addView(thanks)
+        column.addView(thanks, Widgets.matchWidth(Widgets.dp(context, 12)))
+        column.addView(interfaceScaleCard(), Widgets.matchWidth(Widgets.dp(context, 12)))
         return column
     }
 
@@ -738,10 +766,12 @@ class AutomatizatorUi(
         })
         noteOf(id)?.let { card.addView(hint(context.getString(it))) }
         val relation = context.getString(if (spec.compare == Compare.BELOW) R.string.below else R.string.above)
+        var setOffActive: (Boolean) -> Unit = {}
         val enabled = whenBlock(
             context.getString(R.string.enable_when),
             { checked ->
                 if (binding) return@whenBlock
+                setOffActive(checked)
                 val slot = snapshot?.session?.activeDriver ?: 1
                 onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(enabled = checked) } }
             },
@@ -813,14 +843,16 @@ class AutomatizatorUi(
                 writeOff(if (checked) rememberedOff.coerceAtLeast(1) else 0)
             }
         }
-        val offAdjust = Widgets.h(context)
-        offAdjust.addView(smallButton("–") {
+        val offMinus = smallButton("–") {
             if (!binding) writeOff((readOff() - 1).coerceAtLeast(0))
-        })
-        offAdjust.addView(offValue)
-        offAdjust.addView(smallButton("+") {
+        }
+        val offPlus = smallButton("+") {
             if (!binding) writeOff((readOff() + 1).coerceAtMost(60))
-        })
+        }
+        val offAdjust = Widgets.h(context)
+        offAdjust.addView(offMinus)
+        offAdjust.addView(offValue)
+        offAdjust.addView(offPlus)
         val offLine = Widgets.h(context)
         offLine.addView(TextView(context).apply {
             text = context.getString(R.string.run_for)
@@ -835,7 +867,14 @@ class AutomatizatorUi(
         val offPanel = groupPanel()
         offPanel.addView(offLine)
         card.addView(offPanel)
-        return RuleWidgets(card, enabled.toggle, enabled.value, offToggle, offValue, lights) { minutes ->
+        setOffActive = { active ->
+            offPanel.alpha = if (active) 1f else 0.38f
+            offToggle.isEnabled = active
+            offMinus.isEnabled = active
+            offPlus.isEnabled = active
+        }
+        setOffActive(false)
+        return RuleWidgets(card, enabled.toggle, enabled.value, offToggle, offValue, lights, setOffActive) { minutes ->
             if (minutes > 0) rememberedOff = minutes
         }
     }
@@ -1303,6 +1342,7 @@ class AutomatizatorUi(
         val offToggle: Switch,
         val offAfter: TextView,
         val levels: LevelLights?,
+        val setOffActive: (Boolean) -> Unit,
         val rememberOff: (Int) -> Unit,
     ) {
         fun bind(rule: Rule) {
@@ -1312,6 +1352,7 @@ class AutomatizatorUi(
             offToggle.isChecked = rule.offAfterMin > 0
             offAfter.text = offAfter.context.getString(R.string.minutes, rule.offAfterMin)
             levels?.level = rule.level
+            setOffActive(rule.enabled)
         }
     }
 

@@ -23,6 +23,9 @@
     <string name="status_idle">Conditions are not met yet</string>
     <string name="apply_now">Apply now</string>
     <string name="section_limits">Limits</string>
+    <string name="interface_size">Interface size</string>
+    <string name="interface_size_hint">Text, buttons and spacing on this screen. 100% is the size the head unit reports. Higher makes everything larger, closer to the preview.</string>
+    <string name="interface_size_value">%1$d%%</string>
     <string name="section_repeat">Don’t trigger again</string>
     <string name="use_temp">Use the outside temperature</string>
     <string name="use_temp_hint">On: heat, ventilation, the wheel and the glass run only when the outside temperature matches the chosen threshold. Off: the threshold is ignored, so enabled scenarios run at any temperature, even with no sensor.</string>

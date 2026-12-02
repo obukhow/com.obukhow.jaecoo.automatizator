@@ -28,8 +28,7 @@ class DesayVehicle(context: Context) : Vehicle {
     }
 
     override fun read(): VehicleSnapshot {
-        val online = bus.available()
-        if (!online) {
+        if (!bus.available() || !bus.connected()) {
             return VehicleSnapshot(false, null, null, null, null)
         }
         return VehicleSnapshot(

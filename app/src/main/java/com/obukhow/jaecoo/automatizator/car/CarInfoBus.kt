@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
+import android.os.SystemClock
 import android.util.Log
 
 /** Binds one Desay IVDBus service and calls get/set (transactions 1 and 2). */
@@ -19,8 +20,10 @@ internal class CarInfoBus(
     private val label: String,
 ) {
     private val lock = Any()
+    private val main = Handler(Looper.getMainLooper())
     private var binder: IBinder? = null
     private var binding = false
+    private var bindStartedAt = 0L
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -40,10 +43,11 @@ internal class CarInfoBus(
     }
 
     fun initialize() {
-        Handler(Looper.getMainLooper()).post {
-            synchronized(lock) { ensureBound() }
-        }
+        main.post { ensureBound() }
     }
+
+    /** The service process answered. Package presence alone is not a link. */
+    fun connected(): Boolean = synchronized(lock) { binder != null }
 
     fun available(): Boolean = try {
         context.packageManager.getPackageInfo(servicePackage, 0)
@@ -86,7 +90,13 @@ internal class CarInfoBus(
             event.writeToParcel(data, 0)
             remote.transact(TRANSACTION_GET, data, reply, 0)
             reply.readException()
-            if (reply.readInt() == 0) null else VdEvent.CREATOR.createFromParcel(reply)
+            if (reply.readInt() == 0) {
+                null
+            } else {
+                VdEvent.CREATOR.createFromParcel(reply).also { event ->
+                    event.payload?.classLoader = VdEvent::class.java.classLoader
+                }
+            }
         } catch (e: Exception) {
             Log.w(TAG, "get ${event.id} failed: ${e.message}")
             null
@@ -97,17 +107,28 @@ internal class CarInfoBus(
     }
 
     private fun ensureBound() {
-        if (binder != null || binding || !available()) return
-        binding = true
-        val intent = Intent(serviceAction).setPackage(servicePackage)
-        try {
-            if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
-                binding = false
-            }
-        } catch (e: Exception) {
-            binding = false
-            Log.w(TAG, "bind failed: ${e.message}")
+        val retry = synchronized(lock) {
+            if (binder != null || !available()) return
+            val now = SystemClock.elapsedRealtime()
+            if (binding && now - bindStartedAt < BIND_RETRY_MS) return
+            binding = true
+            bindStartedAt = now
+            binding
         }
+        if (!retry) return
+        val connect = Runnable {
+            val intent = Intent(serviceAction).setPackage(servicePackage)
+            try {
+                if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
+                    synchronized(lock) { binding = false }
+                    Log.w(TAG, "$label bind refused")
+                }
+            } catch (e: Exception) {
+                synchronized(lock) { binding = false }
+                Log.w(TAG, "$label bind failed: ${e.message}")
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) connect.run() else main.post(connect)
     }
 
     companion object {
@@ -115,5 +136,6 @@ internal class CarInfoBus(
         private const val DESCRIPTOR = "com.desaysv.ivi.vdb.IVDBus"
         private const val TRANSACTION_GET = 1
         private const val TRANSACTION_SET = 2
+        private const val BIND_RETRY_MS = 4_000L
     }
 }

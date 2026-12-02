@@ -23,6 +23,9 @@
     <string name="status_idle">Условия ещё не выполнены</string>
     <string name="apply_now">Применить сейчас</string>
     <string name="section_limits">Ограничения</string>
+    <string name="interface_size">Размер интерфейса</string>
+    <string name="interface_size_hint">Текст, кнопки и отступы на этом экране. 100% — размер, который задала система головы. Больше — крупнее, как на превью.</string>
+    <string name="interface_size_value">%1$d%%</string>
     <string name="section_repeat">Защита от повторных срабатываний</string>
     <string name="use_temp">Учитывать температуру за бортом</string>
     <string name="use_temp_hint">Включено: подогревы, вентиляция, руль и стёкла срабатывают только если температура за бортом подходит под выбранный порог. Выключено: порог не проверяется, включённые сценарии сработают при любой температуре, даже если датчика нет.</string>
@@ -33,7 +36,7 @@
     <string name="cutoff_hint">Столько минут после запуска подогрев, вентиляция, руль и стёкла ещё могут включиться. Дальше они уже не включатся, даже если температура за бортом изменится. Уже включённое остаётся. Ноль — срока нет: сценарий включится, когда температура подойдёт, в любой момент поездки.</string>
     <string name="minutes">%1$d мин</string>
     <string name="minutes_off">0 мин — без ограничения</string>
-    <string name="enable_when">Включать когда</string>
+    <string name="enable_when">Включать, когда</string>
     <string name="run_for">Выключать через</string>
     <string name="run_for_hint">Через столько минут выключится само. Ноль — не выключать, останется до конца поездки.</string>
     <string name="run_off">0 мин — не выключать</string>

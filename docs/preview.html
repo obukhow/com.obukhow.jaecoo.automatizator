@@ -274,6 +274,7 @@
       margin-top: 12px;
     }
     .group + .group { margin-top: 16px; }
+    .group.idle { opacity: 0.38; pointer-events: none; }
     .switch-line {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -496,7 +497,7 @@
           <div class="row"><div class="grow title">Парктроники</div></div>
           <div class="group">
             <div class="switch-line">
-              <div class="label">Включать когда</div>
+              <div class="label">Включать, когда</div>
               <div class="adjust">
                 <button class="step" data-step="sensors" data-dir="-1" type="button">–</button>
                 <div class="value" id="sensors">10 км/ч</div>
@@ -512,7 +513,7 @@
           <div class="row"><div class="grow title">Камера 360</div></div>
           <div class="group">
             <div class="switch-line">
-              <div class="label">Включать когда</div>
+              <div class="label">Включать, когда</div>
               <div class="adjust">
                 <button class="step" data-step="camera" data-dir="-1" type="button">–</button>
                 <div class="value" id="camera">15 км/ч</div>
@@ -543,7 +544,7 @@
         <div class="card">
           <div class="section">О программе</div>
           <p class="about">Включает подогревы, климат и парктроники по погоде и скорости, чтобы не нажимать одни и те же кнопки в начале каждой поездки.</p>
-          <div class="title">Версия 0.5.1</div>
+          <div class="title">Версия 0.5.2</div>
           <div class="row" style="gap:10px;margin-top:12px">
             <a class="pill" href="https://jeplay.ru/automatizator.html" target="_blank" rel="noreferrer">jeplay.ru</a>
             <button class="pill" id="show-logs" type="button">Показать логи</button>
@@ -553,6 +554,10 @@
           <div class="section">Поблагодарить автора</div>
           <div class="hint">Наведите камеру телефона на код.</div>
           <img class="qr" src="qr-thanks.svg" width="180" height="180" alt="QR-код для благодарности автору" />
+        </div>
+        <div class="card">
+          <div class="row" id="interface-size"><div class="grow title">Размер интерфейса</div><div class="value" id="interface-size-value">150%</div></div>
+          <div class="hint">Текст, кнопки и отступы на этом экране. 100% — размер, который задала система головы. Больше — крупнее, как на превью.</div>
         </div>
       </div>
         </div>
@@ -648,7 +653,7 @@
         [1, 2, 3].map(n => `<button class="level${n <= rule.level ? " on" : ""}" data-level="${rule.id}:${n}" type="button">${n}</button>`).join("") +
         `</div></div>`;
       const note = rule.note ? `<div class="hint">${rule.note}</div>` : "";
-      const when = en ? "Turn on when" : "Включать когда";
+      const when = en ? "Turn on when" : "Включать, когда";
       const after = en ? "Turn off after" : "Выключать через";
       return el(`<div class="card" data-rule="${rule.id}">
         <div class="row"><div class="grow title">${rule.title}</div></div>
@@ -666,7 +671,7 @@
           <div class="cond"><span class="chip">${en ? "outside temperature" : "температура за бортом"}</span> ${rule.below ? (en ? "below" : "ниже") : (en ? "above" : "выше")}</div>
           ${levels}
         </div>
-        <div class="group">
+        <div class="group${rule.on ? "" : " idle"}" data-off-group="${rule.id}">
           <div class="switch-line">
             <div class="label">${after}</div>
             <div class="adjust">
@@ -735,6 +740,8 @@
         const rule = findRule(toggle.dataset.toggle);
         rule.on = !rule.on;
         toggle.classList.toggle("off", !rule.on);
+        const offGroup = toggle.closest(".card").querySelector("[data-off-group]");
+        if (offGroup) offGroup.classList.toggle("idle", !rule.on);
         return;
       }
       const temp = event.target.closest("[data-temp]");
@@ -745,7 +752,7 @@
         return;
       }
       const offToggle = event.target.closest("[data-off-toggle]");
-      if (offToggle) {
+      if (offToggle && !offToggle.closest(".idle")) {
         const rule = findRule(offToggle.dataset.offToggle);
         if (rule.off === 0) rule.off = rule.offLast || 3;
         else { rule.offLast = rule.off; rule.off = 0; }
@@ -754,7 +761,7 @@
         return;
       }
       const off = event.target.closest("[data-off]");
-      if (off) {
+      if (off && !off.closest(".idle")) {
         const rule = findRule(off.dataset.off);
         rule.off = Math.max(0, Math.min(60, rule.off + Number(off.dataset.dir)));
         if (rule.off > 0) rule.offLast = rule.off;
@@ -902,6 +909,8 @@
         "Приложения": "Apps",
         "О программе": "About",
         "Ограничения": "Limits",
+        "Размер интерфейса": "Interface size",
+        "Текст, кнопки и отступы на этом экране. 100% — размер, который задала система головы. Больше — крупнее, как на превью.": "Text, buttons and spacing on this screen. 100% is the size the head unit reports. Higher makes everything larger, closer to the preview.",
         "Учитывать температуру за бортом": "Use the outside temperature",
         "Включено: подогревы, вентиляция, руль и стёкла срабатывают только если температура за бортом подходит под выбранный порог. Выключено: порог не проверяется, включённые сценарии сработают при любой температуре, даже если датчика нет.": "On: heat, ventilation, the wheel and the glass run only when the outside temperature matches the chosen threshold. Off: the threshold is ignored, so enabled scenarios run at any temperature, even with no sensor.",
         "Запускать при удалённом автозапуске": "Also run on remote start",
@@ -919,7 +928,7 @@
         "Если выключено, температура не изменится и останется такой, какой была выставлена при прошлом запуске.": "When off, the temperature stays as it was set the last time the climate ran.",
         "Скорость обдува": "Fan speed",
         "Если выключено, скорость обдува не изменится и останется такой, какой была выставлена при прошлом запуске.": "When off, the fan speed stays as it was set the last time the climate ran.",
-        "Включать когда": "Turn on when",
+        "Включать, когда": "Turn on when",
         "Парктроники": "Parking sensors",
         "скорость": "speed",
         "температура за бортом": "outside temperature",

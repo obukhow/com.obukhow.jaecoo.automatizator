@@ -90,14 +90,16 @@ object Widgets {
             },
             thumbInset,
         )
+        // Opaque white, then a full-strength tint. A translucent track turns the accent into gray
+        // on the dark cards, so an on switch does not read as on.
         switch.trackDrawable = GradientDrawable().apply {
             cornerRadius = px(heightDp / 2).toFloat()
             setSize(px(widthDp), px(heightDp))
             setColor(Color.WHITE)
-            alpha = (0.3f * 255).roundToInt()
         }
         switch.switchMinWidth = px(widthDp)
         switch.showText = false
+        switch.splitTrack = false
         switch.thumbTintList = ColorStateList(
             arrayOf(
                 intArrayOf(-android.R.attr.state_enabled),
