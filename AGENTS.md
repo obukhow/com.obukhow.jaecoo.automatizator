@@ -6,7 +6,7 @@
 
 ## Сейчас опубликовано
 
-**0.5.2**, `versionCode` 7. Тег `v0.5.2`, ветка `main` на `git@github.com:obukhow/com.obukhow.jaecoo.automatizator.git`. `gh` не авторизован, пуш по SSH. Git config не менять.
+**0.5.2**, `versionCode` 7. Коммит `a13d4a8`, тег `v0.5.2`, ветка `main` на `git@github.com:obukhow/com.obukhow.jaecoo.automatizator.git`. `gh` не авторизован, пуш по SSH. Git config не менять.
 
 APK: https://jeplay.ru/download/JePlay-Automatizator-0.5.2.apk  
 SHA-256: `b6c25ebca01fd2590eebed8c2c2c601b73b511177133aa91eb3df9dc2e1b2bd2`  
