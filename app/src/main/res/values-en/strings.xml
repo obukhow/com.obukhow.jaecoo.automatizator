@@ -33,11 +33,16 @@
     <string name="cutoff_hint">Heat, ventilation, the wheel and the windows can still turn on during these minutes after start. After that they will not, even if the outside temperature changes. Anything already on stays on. Zero means there is no deadline: a scenario turns on whenever the temperature matches, at any point in the trip.</string>
     <string name="minutes">%1$d min</string>
     <string name="minutes_off">0 min — no limit</string>
+    <string name="enable_when">Turn on when</string>
     <string name="run_for">Turn off after</string>
     <string name="run_for_hint">It turns itself off after this many minutes. Zero leaves it on for the rest of the trip.</string>
     <string name="run_off">0 min — leave on</string>
     <string name="if_below">if below</string>
     <string name="if_above">if above</string>
+    <string name="chip_temp">outside temperature</string>
+    <string name="chip_speed">speed</string>
+    <string name="below">below</string>
+    <string name="above">above</string>
     <string name="level">Level</string>
     <string name="rule_driver_heat">Driver seat heat</string>
     <string name="rule_passenger_heat">Passenger seat heat</string>

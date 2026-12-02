@@ -2,9 +2,13 @@ package com.obukhow.jaecoo.automatizator.ui
 
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
+import android.view.ViewOutlineProvider
 import android.net.Uri
 import android.text.Editable
 import android.text.InputType
@@ -203,9 +207,27 @@ class AutomatizatorUi(
         titles.addView(outsideView)
         titles.addView(statusView)
         row.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val density = context.resources.displayMetrics.density
+        val comboHeight = Widgets.dp(context, 48)
+        val combo = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(palette.button)
+                cornerRadius = 24f * density
+                setStroke((density).roundToInt().coerceAtLeast(1), palette.outline)
+            }
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
+        }
         driverButton = Button(context).apply {
             text = "Водитель 1"
             Widgets.stylePillButton(this, ButtonKind.SECONDARY, palette)
+            background = RippleDrawable(
+                ColorStateList.valueOf(palette.ripple),
+                null,
+                ColorDrawable(Color.WHITE),
+            )
             setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_chevron_down, 0)
             compoundDrawablePadding = Widgets.dp(context, 6)
             compoundDrawableTintList = ColorStateList.valueOf(palette.primaryText)
@@ -213,21 +235,30 @@ class AutomatizatorUi(
         }
         val gear = ImageView(context).apply {
             setImageResource(R.drawable.ic_tab_general)
-            scaleType = ImageView.ScaleType.FIT_CENTER
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
             imageTintList = ColorStateList.valueOf(palette.primaryText)
             contentDescription = context.getString(R.string.driver_manage)
-            val pad = Widgets.dp(context, 10)
-            setPadding(pad, pad, pad, pad)
+            background = RippleDrawable(
+                ColorStateList.valueOf(palette.ripple),
+                null,
+                ColorDrawable(Color.WHITE),
+            )
             setOnClickListener { showDriverManager() }
         }
-        row.addView(driverButton, LinearLayout.LayoutParams(
+        val seam = View(context).apply { setBackgroundColor(palette.outline) }
+        combo.addView(driverButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
+            comboHeight,
+        ))
+        combo.addView(seam, LinearLayout.LayoutParams(
+            (density).roundToInt().coerceAtLeast(1),
+            comboHeight,
+        ))
+        combo.addView(gear, LinearLayout.LayoutParams(comboHeight, comboHeight))
+        row.addView(combo, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { marginEnd = Widgets.dp(context, 8) })
-        row.addView(gear, LinearLayout.LayoutParams(Widgets.dp(context, 48), Widgets.dp(context, 48)).apply {
-            marginEnd = Widgets.dp(context, 12)
-            gravity = Gravity.CENTER_VERTICAL
-        })
+            comboHeight,
+        ).apply { marginEnd = Widgets.dp(context, 12) })
         val apply = Button(context).apply {
             text = context.getString(R.string.apply_now)
             Widgets.stylePillButton(this, ButtonKind.PRIMARY, palette)
@@ -296,35 +327,30 @@ class AutomatizatorUi(
     private fun speedCard(title: Int, edit: (Settings, SpeedRule) -> Settings): SpeedWidgets {
         val context = activity
         val card = Widgets.card(context, palette)
-        val titleRow = Widgets.h(context)
-        titleRow.addView(TextView(context).apply {
+        card.addView(TextView(context).apply {
             text = context.getString(title)
             textSize = 17f
             setTextColor(palette.primaryText)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val toggle = Switch(context).apply {
-            Widgets.applyLargeSwitch(this, palette)
-            setOnCheckedChangeListener { _, checked ->
-                if (binding) return@setOnCheckedChangeListener
-                onEdit { edit(it, currentSpeed(it, title).copy(enabled = checked)) }
-            }
-        }
-        titleRow.addView(toggle)
-        card.addView(titleRow)
-        val step = stepper(
-            context.getString(R.string.if_below),
+        })
+        val block = whenBlock(
+            context.getString(R.string.enable_when),
+            { checked ->
+                if (!binding) onEdit { edit(it, currentSpeed(it, title).copy(enabled = checked)) }
+            },
+            context.getString(R.string.chip_speed),
+            context.getString(R.string.below),
             if (title == R.string.parking_sensors) 10 else 15,
             { currentSpeed(snapshot?.settings, title).belowKmh },
-            format = { kmh(it) },
-            range = SpeedRule.MIN_KMH..SpeedRule.MAX_KMH,
-            step = SpeedRule.STEP_KMH,
+            { kmh(it) },
+            SpeedRule.MIN_KMH..SpeedRule.MAX_KMH,
+            SpeedRule.STEP_KMH,
         ) { value ->
             onEdit { edit(it, currentSpeed(it, title).copy(belowKmh = value)) }
         }
-        card.addView(step.root, Widgets.matchWidth(Widgets.dp(context, 8)))
+        card.addView(block.root, Widgets.matchWidth(Widgets.dp(context, 8)))
         card.addView(hint(context.getString(R.string.speed_hint)))
-        return SpeedWidgets(card, toggle, step.value)
+        return SpeedWidgets(card, block.toggle, block.value)
     }
 
     private fun currentSpeed(settings: Settings?, title: Int): SpeedRule {
@@ -704,27 +730,37 @@ class AutomatizatorUi(
         val context = activity
         val spec = RuleCatalog.def(id)
         val card = Widgets.card(context, palette)
-        val titleRow = Widgets.h(context)
-        val title = TextView(context).apply {
+        card.addView(TextView(context).apply {
             text = context.getString(titleOf(id))
             textSize = 17f
             setTextColor(palette.primaryText)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        }
-        val toggle = Switch(context).apply { Widgets.applyLargeSwitch(this, palette) }
-        titleRow.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        titleRow.addView(toggle)
-        card.addView(titleRow)
+        })
         noteOf(id)?.let { card.addView(hint(context.getString(it))) }
-        val hint = context.getString(if (spec.compare == Compare.BELOW) R.string.if_below else R.string.if_above)
-        val step = stepper(hint, spec.defaultThreshold, {
-            snapshot?.let { AutomationController.profile(it.settings, it.session.activeDriver).rules.first { rule -> rule.id == id }.thresholdC } ?: spec.defaultThreshold
-        }) { value ->
+        val relation = context.getString(if (spec.compare == Compare.BELOW) R.string.below else R.string.above)
+        val enabled = whenBlock(
+            context.getString(R.string.enable_when),
+            { checked ->
+                if (binding) return@whenBlock
+                val slot = snapshot?.session?.activeDriver ?: 1
+                onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(enabled = checked) } }
+            },
+            context.getString(R.string.chip_temp),
+            relation,
+            spec.defaultThreshold,
+            {
+                snapshot?.let {
+                    AutomationController.profile(it.settings, it.session.activeDriver)
+                        .rules.first { rule -> rule.id == id }.thresholdC
+                } ?: spec.defaultThreshold
+            },
+            { "$it°" },
+            -40..50,
+            1,
+        ) { value ->
             val slot = snapshot?.session?.activeDriver ?: 1
             onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(thresholdC = value) } }
         }
-        step.root.setPadding(0, Widgets.dp(context, 12), 0, Widgets.dp(context, 8))
-        card.addView(step.root, Widgets.matchWidth(0))
         val lights = if (!spec.binary) {
             LevelLights(context).apply {
                 onPick = { picked ->
@@ -745,34 +781,63 @@ class AutomatizatorUi(
                 setTextColor(palette.secondaryText)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             levelRow.addView(lights)
-            card.addView(levelRow, Widgets.matchWidth(Widgets.dp(context, 8)).apply {
+            levelRow.addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
+            enabled.root.addView(levelRow, Widgets.matchWidth(0).apply {
                 topMargin = Widgets.dp(context, 8)
             })
         }
-        val off = stepper(
-            context.getString(R.string.run_for),
-            3,
-            {
-                snapshot?.let {
-                    AutomationController.profile(it.settings, it.session.activeDriver)
-                        .rules.first { rule -> rule.id == id }.offAfterMin
-                } ?: 3
-            },
-            { value -> if (value == 0) context.getString(R.string.run_off) else context.getString(R.string.minutes, value) },
-            0..60,
-            1,
-        ) { value ->
-            val slot = snapshot?.session?.activeDriver ?: 1
-            onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(offAfterMin = value) } }
+        card.addView(enabled.root, Widgets.matchWidth(Widgets.dp(context, 16)))
+        var rememberedOff = 3
+        val offValue = TextView(context).apply {
+            text = context.getString(R.string.minutes, 3)
+            textSize = 16f
+            setTextColor(palette.primaryText)
+            gravity = Gravity.CENTER
+            minWidth = Widgets.dp(context, 72)
         }
-        card.addView(off.root, Widgets.matchWidth(Widgets.dp(context, 4)))
-        card.addView(this.hint(context.getString(R.string.run_for_hint)))
-        toggle.setOnCheckedChangeListener { _, checked ->
-            if (binding) return@setOnCheckedChangeListener
-            val slot = snapshot?.session?.activeDriver ?: 1
-            onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(enabled = checked) } }
+        val readOff = {
+            snapshot?.let {
+                AutomationController.profile(it.settings, it.session.activeDriver)
+                    .rules.first { rule -> rule.id == id }.offAfterMin
+            } ?: rememberedOff
         }
-        return RuleWidgets(card, toggle, step.value, off.value, lights)
+        val writeOff = { minutes: Int ->
+            val slot = snapshot?.session?.activeDriver ?: 1
+            if (minutes > 0) rememberedOff = minutes
+            onEdit { AutomationController.updateRule(it, slot, id) { rule -> rule.copy(offAfterMin = minutes) } }
+        }
+        val offToggle = Switch(context).apply {
+            Widgets.applyLargeSwitch(this, palette)
+            setOnCheckedChangeListener { _, checked ->
+                if (binding) return@setOnCheckedChangeListener
+                writeOff(if (checked) rememberedOff.coerceAtLeast(1) else 0)
+            }
+        }
+        val offAdjust = Widgets.h(context)
+        offAdjust.addView(smallButton("–") {
+            if (!binding) writeOff((readOff() - 1).coerceAtLeast(0))
+        })
+        offAdjust.addView(offValue)
+        offAdjust.addView(smallButton("+") {
+            if (!binding) writeOff((readOff() + 1).coerceAtMost(60))
+        })
+        val offLine = Widgets.h(context)
+        offLine.addView(TextView(context).apply {
+            text = context.getString(R.string.run_for)
+            textSize = 16f
+            maxLines = 1
+            setTextColor(palette.primaryText)
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        offLine.addView(offAdjust)
+        offLine.addView(offToggle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        })
+        val offPanel = groupPanel()
+        offPanel.addView(offLine)
+        card.addView(offPanel)
+        return RuleWidgets(card, enabled.toggle, enabled.value, offToggle, offValue, lights) { minutes ->
+            if (minutes > 0) rememberedOff = minutes
+        }
     }
 
     private fun showDriverMenu() {
@@ -984,6 +1049,84 @@ class AutomatizatorUi(
         }
     }
 
+    private fun groupPanel(): LinearLayout =
+        LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Widgets.rounded(palette.button, palette.outline, 12f, resources.displayMetrics.density)
+            val pad = Widgets.dp(context, 12)
+            setPadding(pad, pad, pad, pad)
+        }
+
+    private fun whenBlock(
+        label: String,
+        onToggle: (Boolean) -> Unit,
+        chip: String,
+        relation: String,
+        initial: Int,
+        read: () -> Int,
+        show: (Int) -> String,
+        range: IntRange,
+        step: Int,
+        onValue: (Int) -> Unit,
+    ): WhenWidgets {
+        val context = activity
+        val toggle = Switch(context).apply {
+            Widgets.applyLargeSwitch(this, palette)
+            setOnCheckedChangeListener { _, checked -> onToggle(checked) }
+        }
+        val value = TextView(context).apply {
+            text = show(initial)
+            textSize = 16f
+            setTextColor(palette.primaryText)
+            gravity = Gravity.CENTER
+            minWidth = Widgets.dp(context, 72)
+        }
+        val move = { direction: Int ->
+            if (!binding) onValue((read() + direction * step).coerceIn(range))
+        }
+        val adjust = Widgets.h(context)
+        adjust.addView(smallButton("–") { move(-1) })
+        adjust.addView(value)
+        adjust.addView(smallButton("+") { move(1) })
+        val line = Widgets.h(context)
+        line.addView(TextView(context).apply {
+            text = label
+            textSize = 16f
+            maxLines = 1
+            setTextColor(palette.primaryText)
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        line.addView(adjust)
+        line.addView(toggle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        })
+        val condition = Widgets.h(context).apply {
+            setPadding(0, Widgets.dp(context, 8), 0, 0)
+        }
+        condition.addView(TextView(context).apply {
+            text = chip
+            textSize = 13f
+            maxLines = 1
+            setTextColor(palette.secondaryText)
+            val padX = Widgets.dp(context, 8)
+            val padY = Widgets.dp(context, 3)
+            setPadding(padX, padY, padX, padY)
+            background = Widgets.rounded(android.graphics.Color.TRANSPARENT, palette.outline, 6f, resources.displayMetrics.density)
+        })
+        condition.addView(TextView(context).apply {
+            text = relation
+            textSize = 15f
+            maxLines = 1
+            setTextColor(palette.secondaryText)
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = Widgets.dp(context, 8) })
+        val panel = groupPanel()
+        panel.addView(line)
+        panel.addView(condition)
+        return WhenWidgets(panel, toggle, value)
+    }
+
     private fun switchRow(label: String, onChange: (Boolean) -> Unit): Pair<LinearLayout, Switch> {
         val context = activity
         val row = Widgets.h(context).apply {
@@ -1009,6 +1152,7 @@ class AutomatizatorUi(
         format: ((Int) -> String)? = null,
         range: IntRange? = null,
         step: Int? = null,
+        chip: String? = null,
         onValue: (Int) -> Unit,
     ): StepperWidgets {
         val context = activity
@@ -1018,6 +1162,25 @@ class AutomatizatorUi(
             text = label
             textSize = 15f
             setTextColor(palette.secondaryText)
+        }
+        val labelBox = Widgets.h(context)
+        if (chip != null) {
+            labelBox.addView(TextView(context).apply {
+                text = chip
+                textSize = 13f
+                maxLines = 1
+                setTextColor(palette.secondaryText)
+                val padX = Widgets.dp(context, 8)
+                val padY = Widgets.dp(context, 3)
+                setPadding(padX, padY, padX, padY)
+                background = Widgets.rounded(android.graphics.Color.TRANSPARENT, palette.outline, 6f, resources.displayMetrics.density)
+            })
+            labelBox.addView(title, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginStart = Widgets.dp(context, 8) })
+        } else {
+            labelBox.addView(title)
         }
         val value = TextView(context).apply {
             text = show(initial)
@@ -1038,7 +1201,7 @@ class AutomatizatorUi(
         }
         val minus = smallButton("–") { move(-1) }
         val plus = smallButton("+") { move(1) }
-        row.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(labelBox, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(minus)
         row.addView(value)
         row.addView(plus)
@@ -1127,21 +1290,27 @@ class AutomatizatorUi(
         RunStatus.IDLE -> R.string.status_idle
     }
 
+    private class WhenWidgets(
+        val root: LinearLayout,
+        val toggle: Switch,
+        val value: TextView,
+    )
+
     private class RuleWidgets(
         val root: LinearLayout,
         val toggle: Switch,
         val threshold: TextView,
+        val offToggle: Switch,
         val offAfter: TextView,
         val levels: LevelLights?,
+        val rememberOff: (Int) -> Unit,
     ) {
         fun bind(rule: Rule) {
             toggle.isChecked = rule.enabled
             threshold.text = "${rule.thresholdC}°"
-            offAfter.text = if (rule.offAfterMin == 0) {
-                offAfter.context.getString(R.string.run_off)
-            } else {
-                offAfter.context.getString(R.string.minutes, rule.offAfterMin)
-            }
+            rememberOff(rule.offAfterMin)
+            offToggle.isChecked = rule.offAfterMin > 0
+            offAfter.text = offAfter.context.getString(R.string.minutes, rule.offAfterMin)
             levels?.level = rule.level
         }
     }

@@ -6,7 +6,7 @@
 
 `com.obukhow.jaecoo.automatizator` — автоматизация климата, подогревов и начала поездки на головках **Jaecoo / Chery** (Desay, Android 9).
 
-Версия **0.5.0**. Язык экрана: русский, английский при системной локали `en`.
+Версия **0.5.1**. Язык экрана: русский, английский при системной локали `en`.
 
 <br clear="all" />
 
@@ -42,6 +42,6 @@
 ./gradlew :app:assembleDebug
 ```
 
-APK: `app/build/outputs/apk/debug/JePlay-Automatizator-0.5.0-debug.apk`
+APK: `app/build/outputs/apk/debug/JePlay-Automatizator-0.5.1-debug.apk`
 
 Подписанный release собирается тем же ключом, что и JePlay, если заданы `ANDROID_KEYSTORE_*` и `ANDROID_KEY_*`.

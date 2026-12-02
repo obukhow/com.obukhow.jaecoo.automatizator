@@ -74,25 +74,29 @@ object Widgets {
         }
     }
 
-    fun applyLargeSwitch(switch: Switch, palette: AppPalette) {
+    fun applyLargeSwitch(switch: Switch, palette: AppPalette) = applySwitch(switch, palette, 60, 34, 28)
+
+    fun applyCompactSwitch(switch: Switch, palette: AppPalette) = applySwitch(switch, palette, 46, 26, 20)
+
+    private fun applySwitch(switch: Switch, palette: AppPalette, widthDp: Int, heightDp: Int, thumbDp: Int) {
         val density = switch.resources.displayMetrics.density
         fun px(value: Int) = (value * density).roundToInt()
         val thumbInset = px(3)
         switch.thumbDrawable = InsetDrawable(
             GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setSize(px(28), px(28))
+                setSize(px(thumbDp), px(thumbDp))
                 setColor(Color.WHITE)
             },
             thumbInset,
         )
         switch.trackDrawable = GradientDrawable().apply {
-            cornerRadius = px(17).toFloat()
-            setSize(px(60), px(34))
+            cornerRadius = px(heightDp / 2).toFloat()
+            setSize(px(widthDp), px(heightDp))
             setColor(Color.WHITE)
             alpha = (0.3f * 255).roundToInt()
         }
-        switch.switchMinWidth = px(60)
+        switch.switchMinWidth = px(widthDp)
         switch.showText = false
         switch.thumbTintList = ColorStateList(
             arrayOf(

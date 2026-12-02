@@ -52,20 +52,34 @@
       align-items: flex-start;
       gap: 16px;
     }
-    .driver-pick { position: relative; display: flex; align-items: center; gap: 8px; }
+    .driver-pick { position: relative; display: flex; align-items: center; }
+    .driver-combo {
+      display: flex;
+      align-items: stretch;
+      height: 48px;
+      background: var(--button);
+      border: 1px solid var(--outline);
+      border-radius: 999px;
+      overflow: hidden;
+    }
     #driver-current { display: inline-flex; align-items: center; gap: 6px; }
     #driver-current .chevron { width: 18px; height: 18px; }
+    .driver-combo #driver-current,
+    .driver-combo .gear {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      height: 100%;
+      min-height: 0;
+    }
     .gear {
       width: 48px;
-      height: 48px;
-      border-radius: 12px;
-      border: 1px solid var(--outline);
-      background: var(--button);
       color: var(--text);
       display: grid;
       place-items: center;
       cursor: pointer;
       padding: 0;
+      box-shadow: inset 1px 0 0 var(--outline);
     }
     .gear svg { width: 22px; height: 22px; }
     .driver-menu {
@@ -158,6 +172,18 @@
       outline: none;
     }
     .grow { flex: 1; min-width: 0; }
+    .chip-row { display: flex; align-items: center; gap: 8px; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--outline);
+      border-radius: 6px;
+      padding: 2px 8px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
     h1 {
       margin: 0;
       font-size: 28px;
@@ -240,6 +266,25 @@
       margin: 2px 0 8px;
     }
     .row { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+    .group {
+      background: var(--button);
+      border: 1px solid var(--outline);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 12px;
+    }
+    .group + .group { margin-top: 16px; }
+    .switch-line {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      column-gap: 12px;
+    }
+    .switch-line .label { justify-self: start; }
+    .switch-line .adjust { display: flex; align-items: center; gap: 8px; justify-self: center; }
+    .switch-line .switch { justify-self: end; }
+    .cond { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+    .group .level-row { margin: 8px 0 0; padding: 0; min-height: 40px; }
     .row.temp { margin: 12px 0; padding: 6px 0; min-height: 56px; }
     .row.level-row { margin: 10px 0 8px; padding: 8px 0; min-height: 56px; }
     .title { font-size: 16px; font-weight: 600; }
@@ -270,6 +315,9 @@
     }
     .switch.off { background: var(--track-off); }
     .switch.off::after { left: 3px; background: var(--muted); }
+    .switch.compact { width: 46px; height: 26px; border-radius: 13px; }
+    .switch.compact::after { width: 20px; height: 20px; top: 3px; left: 23px; }
+    .switch.compact.off::after { left: 3px; }
     .value { min-width: 92px; text-align: center; font-weight: 600; }
     .step { min-width: 44px; padding: 0; }
     .step:active {
@@ -359,9 +407,11 @@
           <div class="meta ok" id="status">Включено в этой поездке</div>
         </div>
         <div class="driver-pick">
-          <button class="pill" id="driver-current" type="button"><span id="driver-name">Водитель 1</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10l5 5 5-5z"/></svg></button>
+          <div class="driver-combo">
+            <button class="pill" id="driver-current" type="button"><span id="driver-name">Водитель 1</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10l5 5 5-5z"/></svg></button>
+            <button class="gear" id="driver-gear" type="button" aria-label="Водители"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M11.5 2C10.95 2 10.5 2.45 10.5 3v1.14a8 8 0 0 0-3 1.24l-.8-.8a1 1 0 0 0-1.42 0l-.7.7a1 1 0 0 0 0 1.42l.8.8A8 8 0 0 0 4.14 10.5H3a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1h1.14a8 8 0 0 0 1.24 3l-.8.8a1 1 0 0 0 0 1.42l.7.7a1 1 0 0 0 1.42 0l.8-.8a8 8 0 0 0 3 1.24V21a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1.14a8 8 0 0 0 3-1.24l.8.8a1 1 0 0 0 1.42 0l.7-.7a1 1 0 0 0 0-1.42l-.8-.8a8 8 0 0 0 1.24-3H21a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1h-1.14a8 8 0 0 0-1.24-3l.8-.8a1 1 0 0 0 0-1.42l-.7-.7a1 1 0 0 0-1.42 0l-.8.8a8 8 0 0 0-3-1.24V3a1 1 0 0 0-1-1h-1zM12 15.5A3.5 3.5 0 1 0 12 8.5a3.5 3.5 0 0 0 0 7z"/></svg></button>
+          </div>
           <div class="driver-menu hidden" id="driver-menu"></div>
-          <button class="gear" id="driver-gear" type="button" aria-label="Водители"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M11.5 2C10.95 2 10.5 2.45 10.5 3v1.14a8 8 0 0 0-3 1.24l-.8-.8a1 1 0 0 0-1.42 0l-.7.7a1 1 0 0 0 0 1.42l.8.8A8 8 0 0 0 4.14 10.5H3a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1h1.14a8 8 0 0 0 1.24 3l-.8.8a1 1 0 0 0 0 1.42l.7.7a1 1 0 0 0 1.42 0l.8-.8a8 8 0 0 0 3 1.24V21a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1.14a8 8 0 0 0 3-1.24l.8.8a1 1 0 0 0 1.42 0l.7-.7a1 1 0 0 0 0-1.42l-.8-.8a8 8 0 0 0 1.24-3H21a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1h-1.14a8 8 0 0 0-1.24-3l.8-.8a1 1 0 0 0 0-1.42l-.7-.7a1 1 0 0 0-1.42 0l-.8.8a8 8 0 0 0-3-1.24V3a1 1 0 0 0-1-1h-1zM12 15.5A3.5 3.5 0 1 0 12 8.5a3.5 3.5 0 0 0 0 7z"/></svg></button>
         </div>
         <button class="pill primary" id="apply">Применить сейчас</button>
       </div>
@@ -443,22 +493,34 @@
       </div>
       <div class="page hidden" id="page-parking">
         <div class="card">
-          <div class="row"><div class="grow title">Парктроники</div><button class="switch off" id="sensors-on" type="button" aria-pressed="false"></button></div>
-          <div class="row">
-            <div class="grow">если ниже</div>
-            <button class="step" data-step="sensors" data-dir="-1" type="button">–</button>
-            <div class="value" id="sensors">10 км/ч</div>
-            <button class="step" data-step="sensors" data-dir="1" type="button">+</button>
+          <div class="row"><div class="grow title">Парктроники</div></div>
+          <div class="group">
+            <div class="switch-line">
+              <div class="label">Включать когда</div>
+              <div class="adjust">
+                <button class="step" data-step="sensors" data-dir="-1" type="button">–</button>
+                <div class="value" id="sensors">10 км/ч</div>
+                <button class="step" data-step="sensors" data-dir="1" type="button">+</button>
+              </div>
+              <button class="switch off" id="sensors-on" type="button" aria-pressed="false"></button>
+            </div>
+            <div class="cond"><span class="chip">скорость</span> ниже</div>
           </div>
           <div class="hint">Сработает, когда скорость упадёт до выбранной или ниже. Сначала нужно ехать быстрее. На месте не включается.</div>
         </div>
         <div class="card">
-          <div class="row"><div class="grow title">Камера 360</div><button class="switch off" id="camera-on" type="button" aria-pressed="false"></button></div>
-          <div class="row">
-            <div class="grow">если ниже</div>
-            <button class="step" data-step="camera" data-dir="-1" type="button">–</button>
-            <div class="value" id="camera">15 км/ч</div>
-            <button class="step" data-step="camera" data-dir="1" type="button">+</button>
+          <div class="row"><div class="grow title">Камера 360</div></div>
+          <div class="group">
+            <div class="switch-line">
+              <div class="label">Включать когда</div>
+              <div class="adjust">
+                <button class="step" data-step="camera" data-dir="-1" type="button">–</button>
+                <div class="value" id="camera">15 км/ч</div>
+                <button class="step" data-step="camera" data-dir="1" type="button">+</button>
+              </div>
+              <button class="switch off" id="camera-on" type="button" aria-pressed="false"></button>
+            </div>
+            <div class="cond"><span class="chip">скорость</span> ниже</div>
           </div>
           <div class="hint">Сработает, когда скорость упадёт до выбранной или ниже. Сначала нужно ехать быстрее. На месте не включается.</div>
         </div>
@@ -481,7 +543,7 @@
         <div class="card">
           <div class="section">О программе</div>
           <p class="about">Включает подогревы, климат и парктроники по погоде и скорости, чтобы не нажимать одни и те же кнопки в начале каждой поездки.</p>
-          <div class="title">Версия 0.5.0</div>
+          <div class="title">Версия 0.5.1</div>
           <div class="row" style="gap:10px;margin-top:12px">
             <a class="pill" href="https://jeplay.ru/automatizator.html" target="_blank" rel="noreferrer">jeplay.ru</a>
             <button class="pill" id="show-logs" type="button">Показать логи</button>
@@ -579,31 +641,42 @@
       return v === 0 ? "0 мин — без ограничения" : v + " мин";
     }
     function runFor(v) {
-      if (en) return v === 0 ? "0 min — leave on" : v + " min";
-      return v === 0 ? "0 мин — не выключать" : v + " мин";
+      return en ? v + " min" : v + " мин";
     }
     function ruleCard(rule, binary) {
-      const levels = binary ? "" : `<div class="row level-row"><div class="grow">${en ? "Level" : "Уровень"}</div><div class="levels">` +
+      const levels = binary ? "" : `<div class="switch-line level-row"><div class="label">${en ? "Level" : "Уровень"}</div><div class="levels adjust">` +
         [1, 2, 3].map(n => `<button class="level${n <= rule.level ? " on" : ""}" data-level="${rule.id}:${n}" type="button">${n}</button>`).join("") +
         `</div></div>`;
       const note = rule.note ? `<div class="hint">${rule.note}</div>` : "";
+      const when = en ? "Turn on when" : "Включать когда";
+      const after = en ? "Turn off after" : "Выключать через";
       return el(`<div class="card" data-rule="${rule.id}">
-        <div class="row"><div class="grow title">${rule.title}</div><button class="switch${rule.on ? "" : " off"}" data-toggle="${rule.id}" type="button"></button></div>
+        <div class="row"><div class="grow title">${rule.title}</div></div>
         ${note}
-        <div class="row temp">
-          <div class="grow">${rule.below ? (en ? "if below" : "если ниже") : (en ? "if above" : "если выше")}</div>
-          <button class="step" data-temp="${rule.id}" data-dir="-1" type="button">–</button>
-          <div class="value" id="t-${rule.id}">${rule.t}°</div>
-          <button class="step" data-temp="${rule.id}" data-dir="1" type="button">+</button>
+        <div class="group">
+          <div class="switch-line">
+            <div class="label">${when}</div>
+            <div class="adjust">
+              <button class="step" data-temp="${rule.id}" data-dir="-1" type="button">–</button>
+              <div class="value" id="t-${rule.id}">${rule.t}°</div>
+              <button class="step" data-temp="${rule.id}" data-dir="1" type="button">+</button>
+            </div>
+            <button class="switch${rule.on ? "" : " off"}" data-toggle="${rule.id}" type="button"></button>
+          </div>
+          <div class="cond"><span class="chip">${en ? "outside temperature" : "температура за бортом"}</span> ${rule.below ? (en ? "below" : "ниже") : (en ? "above" : "выше")}</div>
+          ${levels}
         </div>
-        ${levels}
-        <div class="row">
-          <div class="grow">${en ? "Turn off after" : "Выключать через"}</div>
-          <button class="step" data-off="${rule.id}" data-dir="-1" type="button">–</button>
-          <div class="value" id="off-${rule.id}">${runFor(rule.off)}</div>
-          <button class="step" data-off="${rule.id}" data-dir="1" type="button">+</button>
+        <div class="group">
+          <div class="switch-line">
+            <div class="label">${after}</div>
+            <div class="adjust">
+              <button class="step" data-off="${rule.id}" data-dir="-1" type="button">–</button>
+              <div class="value" id="off-${rule.id}">${runFor(rule.off)}</div>
+              <button class="step" data-off="${rule.id}" data-dir="1" type="button">+</button>
+            </div>
+            <button class="switch${rule.off ? "" : " off"}" data-off-toggle="${rule.id}" type="button"></button>
+          </div>
         </div>
-        <div class="hint">${en ? "It turns itself off after this many minutes. Zero leaves it on for the rest of the trip." : "Через столько минут выключится само. Ноль — не выключать, останется до конца поездки."}</div>
       </div>`);
     }
     function snapshotRules() {
@@ -671,11 +744,23 @@
         document.getElementById("t-" + rule.id).textContent = rule.t + "°";
         return;
       }
+      const offToggle = event.target.closest("[data-off-toggle]");
+      if (offToggle) {
+        const rule = findRule(offToggle.dataset.offToggle);
+        if (rule.off === 0) rule.off = rule.offLast || 3;
+        else { rule.offLast = rule.off; rule.off = 0; }
+        document.getElementById("off-" + rule.id).textContent = runFor(rule.off);
+        offToggle.classList.toggle("off", rule.off === 0);
+        return;
+      }
       const off = event.target.closest("[data-off]");
       if (off) {
         const rule = findRule(off.dataset.off);
         rule.off = Math.max(0, Math.min(60, rule.off + Number(off.dataset.dir)));
+        if (rule.off > 0) rule.offLast = rule.off;
         document.getElementById("off-" + rule.id).textContent = runFor(rule.off);
+        const toggle = document.querySelector('[data-off-toggle="' + rule.id + '"]');
+        if (toggle) toggle.classList.toggle("off", rule.off === 0);
         return;
       }
       const level = event.target.closest("[data-level]");
@@ -834,7 +919,12 @@
         "Если выключено, температура не изменится и останется такой, какой была выставлена при прошлом запуске.": "When off, the temperature stays as it was set the last time the climate ran.",
         "Скорость обдува": "Fan speed",
         "Если выключено, скорость обдува не изменится и останется такой, какой была выставлена при прошлом запуске.": "When off, the fan speed stays as it was set the last time the climate ran.",
+        "Включать когда": "Turn on when",
         "Парктроники": "Parking sensors",
+        "скорость": "speed",
+        "температура за бортом": "outside temperature",
+        "ниже": "below",
+        "выше": "above",
         "если ниже": "if below",
         "10 км/ч": "10 km/h",
         "15 км/ч": "15 km/h",

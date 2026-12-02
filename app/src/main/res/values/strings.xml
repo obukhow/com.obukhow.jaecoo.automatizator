@@ -33,11 +33,16 @@
     <string name="cutoff_hint">Столько минут после запуска подогрев, вентиляция, руль и стёкла ещё могут включиться. Дальше они уже не включатся, даже если температура за бортом изменится. Уже включённое остаётся. Ноль — срока нет: сценарий включится, когда температура подойдёт, в любой момент поездки.</string>
     <string name="minutes">%1$d мин</string>
     <string name="minutes_off">0 мин — без ограничения</string>
+    <string name="enable_when">Включать когда</string>
     <string name="run_for">Выключать через</string>
     <string name="run_for_hint">Через столько минут выключится само. Ноль — не выключать, останется до конца поездки.</string>
     <string name="run_off">0 мин — не выключать</string>
     <string name="if_below">если ниже</string>
     <string name="if_above">если выше</string>
+    <string name="chip_temp">температура за бортом</string>
+    <string name="chip_speed">скорость</string>
+    <string name="below">ниже</string>
+    <string name="above">выше</string>
     <string name="level">Уровень</string>
     <string name="rule_driver_heat">Подогрев сиденья водителя</string>
     <string name="rule_passenger_heat">Подогрев сиденья пассажира</string>
